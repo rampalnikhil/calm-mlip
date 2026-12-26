@@ -506,11 +506,15 @@ If you add a colour anywhere, add it to both blocks. A value hardcoded in a
 rule or a canvas call will not switch, and the symptom is one stray colour, not
 an error.
 
-### The Home animation
+### The opening animation
 
 Two lattices drift in from opposite sides and lock into a shared cell. The
-spacings are schematic. It plays when the page loads and again when *Home* is
-chosen in the panel, then rests on the finished cell. Under
+spacings are schematic. When the page opens, the animation fills the window, then
+shrinks into its place on *Home* as the rest of the page appears. A click, a key
+or a scroll skips it. In a background tab it waits until the tab is seen. A reload
+part-way down the page does not replay it.
+
+Choosing *Home* in the panel plays it again in place. Under
 `prefers-reduced-motion` only the finished cell is drawn.
 
 ### Rehearse a GPU chain without a node
