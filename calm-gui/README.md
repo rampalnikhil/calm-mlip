@@ -116,13 +116,13 @@ opens over the page instead.
 |---|---|---|
 | 01 Materials | Load two crystals, side A and side B: a tutorial structure (`cu`, `ni`, `lif`, `li2o`), a file on the machine running the console, pasted POSCAR or CIF text, or a Materials Project search. | Two materials. |
 | 02 Potential | Choose the model that gives energies and forces, then optimise both crystals with it. `ase` (EMT) runs inside the server. Every other family runs as a worker: a separate Python process in that model's own Conda environment. | A registered potential and two optimised crystals. |
-| 03 Surfaces | Give a Miller index for each side and click the termination each side contributes. Or sweep several faces of A against several of B (36 pairs at most). | One surface per side. |
-| 04 Search | Search for cells that both surfaces can share. Candidates are ranked by strain and size; click a row to choose what is built. | A chosen candidate. |
-| 05 Build | Share the strain between the sides, set the gap, build the periodic interface. Drag the viewer to rotate, scroll to zoom. Atoms are coloured by element, with a teal ring on side A and an amber ring on side B. | An interface. |
-| 06 Refine | Scan the gap, slide one side over the other (registry search), scan how the strain is shared, relax. | A refined interface, saved as a new item. |
-| 07 Energy | A single point, or a convention (work of separation, work of adhesion, interface excess). Also: energies from your own runs, and a comparison of potentials. | The interfacial energy. |
+| 03 Surfaces | Give a Miller index for each side and click the termination each side contributes. Or sweep several faces of A against several of B (36 pairs at most). Check that a termination cuts no molecule. | One surface per side. |
+| 04 Search | Search for cells that both surfaces can share. Candidates are ranked by strain and size; click a row, or a point on the chart, to choose what is built. Compare several saved searches. | A chosen candidate. |
+| 05 Build | Share the strain between the sides, set the gap, build the periodic interface. Atoms are coloured by element, with a teal ring on side A and an amber ring on side B. | An interface. |
+| 06 Refine | Scan the gap, slide one side over the other (registry search), scan how the strain is shared, relax, play the relaxation back. | A refined interface, saved as a new item. |
+| 07 Energy | A single point, or a convention (work of separation, work of adhesion, interface excess). Also: energies from your own runs, a comparison of potentials, and several candidates in one go. | The interfacial energy. |
 | 08 GPU | Send the whole chain, stages 02 to 07, to one GPU node as a batch job. | A run you can open into the workspace. |
-| 09 Workspace | Open, create and delete workspaces; write and check manifests; see the history of an item; delete items. | |
+| 09 Workspace | Open, create and delete workspaces; write and check manifests; draw figures; name, look at, export and delete items. | |
 
 Three rules explain the order:
 
@@ -164,6 +164,69 @@ Three rules explain the order:
 - A number field left blank where a value is required, or outside its range,
   stops the action and names the field. A blank optional field means "use
   CALM's default".
+
+- **Cut height A, B** (stage 03, More settings): cut the crystal at a chosen
+  height, from 0 to 1 of the repeat along the normal, instead of listing every
+  termination. CALM 2.0.1 or newer; the fields are hidden with an older one.
+- **Terminations of A, B** (stage 03, orientation sweep): needed when a face has
+  several terminations. Give one number per face, in the order of the faces.
+- **Find the lowest** (stage 06, strain partition): the quantity the scan
+  minimises. Interface excess energy is the default. The other two include the
+  strain energy of the slabs. *Total energy* needs CALM 2.0.1.
+- **Rank to build** (stage 08): which candidate of its own search a GPU run
+  builds; 0 is the best.
+
+### Looking at structures
+
+Stage 05 shows the interface. *Look at side A* (stage 01), *Look at chosen
+surface A* (stage 03), *Facts and export* (stage 05) and *Look at selected row*
+(stage 09) open the same viewer for one crystal, surface or interface, with its
+facts: symmetry, cell, density, thickness, strain and so on.
+
+| To | Do this |
+|---|---|
+| rotate | drag, or arrow keys |
+| move | Shift and drag, or Shift and arrow keys |
+| zoom | scroll, or + and - |
+| see it straight on | *Front*, *Side*, *Top* |
+| see more of the interface | *2 x 2* or *3 x 3 cells* (display only) |
+| keep the picture | *Save picture*: a PNG 2400 pixels wide |
+
+The window also exports POSCAR, CIF or XYZ. A crystal can be exported as stored,
+or as its conventional or primitive cell. POSCAR files are read back and
+compared; CIF and XYZ files are written by ASE and are not. For a crystal,
+*Energy and forces* evaluates the stored cell with the registered potential and
+gives the energy, largest force, stress and pressure.
+
+### Charts and figures
+
+Every chart in the console has *Save as* links under it: SVG and PNG for the
+picture, CSV for the numbers. Point at a chart, or focus it and use the arrow
+keys, to read a value.
+
+- **Search** (stage 04): size against strain. Filled points are on the Pareto
+  front. The table below can be sorted, or cut down to the front.
+- **Compare saved searches** (stage 04): puts the candidates of two or more
+  searches on one Pareto front. CALM accepts only searches that kept every
+  candidate they admitted.
+- **Optimisation and relaxation** (stages 02 and 06): energy and largest force
+  at every step. Tick *keep every step* before relaxing to play the relaxation
+  back in the viewer.
+- **Several candidates** (stage 07): builds up to 12 ranks of the current
+  search, relaxes them if asked, and compares their interfacial energies. A
+  candidate that fails keeps its error in the table and the others go on.
+- **CALM's own figures** (stage 09): choose a row, then a figure. The list shows
+  only figures that fit the row. SVG is shown on the page; *PNG for print* and
+  *PDF for print* write a file.
+- **CALM table (CSV)** (stage 09): every column CALM holds for a search,
+  registry search or strain partition.
+
+### Molecules
+
+*Check the terminations* (stage 03) asks CALM whether the chosen terminations
+cut a molecule or a group such as PS4. Name the bonds to keep, with the longest
+length of each: `P-S 2.4, S-O 1.7`. "Not checked" means CALM could not follow the
+group you named, and the reason is given; it does not mean that nothing is cut.
 
 ### Optimising the crystals
 
@@ -220,7 +283,10 @@ digits, `_` or `-`. You cannot switch workspace while a job is running.
   the console's own list, `index.json`.
 - CALM cannot save potentials, surface sets or sweeps. The console saves the
   request that made them and rebuilds them when needed.
-- A comparison of potentials keeps numbers only.
+- A comparison of potentials, and a run of several candidates, keep numbers only.
+  The interfaces made for the candidates are saved as items of their own.
+- The steps kept for playback are in `trajectories/`, and go when the relaxation
+  is deleted.
 - A relaxed interface is saved as a new item, and the viewer follows it.
 
 **Restarting the console** keeps your work and reopens the workspace you had
@@ -230,6 +296,9 @@ potential (its worker starts again, so that step is slow once). GPU runs
 already submitted are not affected. If a workspace's `index.json` cannot be
 read, the console keeps a copy as `index.json.damaged-<time>` and opens
 `default`.
+
+**Names.** *Name it* gives an item a name of your own. The label CALM's records use
+stays beside it.
 
 **Exports.** *Export POSCAR* writes the structure to `exports/`. CALM refuses
 to overwrite an export, so each file is named for the item, the time and four
@@ -354,8 +423,9 @@ both crystals as loaded, surfaces, search, build, energy as built, strain
 partition, registry search, relax, final energy. The first step that fails ends
 the run, and the steps before it are kept.
 
-The run builds the top-ranked candidate of its own search, not the row you
-clicked in stage 04.
+The run builds the best candidate of its own search, not the row you
+clicked in stage 04. *Rank to build* asks for another rank. Cut heights set in
+stage 03 are used.
 
 Limits and records:
 
@@ -450,6 +520,10 @@ PASSWD, CREDENTIAL, API_KEY, APIKEY or ACCESS_KEY, so that no worker or batch
 job inherits it. A model that needs such a variable to download must be
 downloaded beforehand.
 
+**A field or option described here is not on the page.** The console hides what the
+CALM it runs on lacks. The version is at the top of the page: cut heights and the
+*total energy* scan need 2.0.1.
+
 ## Security notes
 
 - The console listens on loopback, and every request needs the token of the
@@ -509,13 +583,14 @@ an error.
 
 ### The opening animation
 
-Two lattices arrive from opposite sides, one askew. It turns level, slides until
-the atoms line up, and the two lock into a shared cell. The
-spacings are schematic. When the page opens, the animation fills the window, then
-shrinks into its place on *Home* as the rest of the page appears. A click, a key
-or a scroll skips it. In a background tab it waits until the tab is seen. A reload
-part-way down the page does not replay it. Clicking the
-CALM Console name in the header goes to Home and plays it again.
+Two lattices drift in from opposite sides and lock into a shared cell. The
+spacings are schematic. When the page opens, the animation fills the window.
+Once the box is drawn, the upper atoms in it turn a little and come back while
+the lower ones slide by one atom. The picture then shrinks into its place on
+*Home* as the rest of the page appears. A click, a key or a scroll skips it. In
+a background tab it waits until the tab is seen. A reload part-way down the page
+does not replay it. Clicking the CALM Console name in the header goes to Home
+and plays it again.
 
 Choosing *Home* in the panel plays it again in place. Under
 `prefers-reduced-motion` only the finished cell is drawn.

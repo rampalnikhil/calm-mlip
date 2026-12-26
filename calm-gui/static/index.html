@@ -272,10 +272,22 @@ input[type=file]{padding:6px 8px;font-size:12px}
 /* -------------------------------------------------------------- viewer */
 .check{display:flex;align-items:center;gap:9px;height:38px;color:var(--muted);font-size:13px}
 .check input{width:16px;height:16px}
-canvas#view{width:100%;height:400px;display:block;border-radius:12px;
+canvas#view,canvas#x-view{width:100%;height:400px;display:block;border-radius:12px;
   background:radial-gradient(ellipse at 50% 40%,var(--view-1),var(--view-2) 70%);
   border:1px solid var(--line);cursor:grab;touch-action:none}
-canvas#view:active{cursor:grabbing}
+canvas#view:active,canvas#x-view:active{cursor:grabbing}
+canvas#x-view{height:min(400px,44svh)}
+.row select{width:auto}
+.row .check{height:auto}
+td small{display:block;margin-top:2px;font-size:11px;color:var(--muted)}
+.film{display:flex;gap:12px;align-items:center;margin-top:14px;font-size:12px;color:var(--muted)}
+.film input{flex:1;padding:0;min-width:80px;accent-color:var(--accent)}
+.film span{min-width:96px;text-align:right;font-variant-numeric:tabular-nums}
+dialog.look{border:1px solid var(--line-2);border-radius:28px;background:var(--panel);color:var(--text);padding:22px;
+  width:min(860px,calc(100vw - 24px));max-width:none;max-height:calc(100svh - 24px);overflow:auto}
+dialog.look::backdrop{background:var(--ink);opacity:.78}
+.look-h{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;margin-bottom:14px}
+.look-h h2{margin:0;font-size:20px;letter-spacing:-0.02em;overflow-wrap:anywhere}
 
 /* -------------------------------------------------------------- charts
    SVG, so every colour here follows the theme without a repaint. */
@@ -289,6 +301,11 @@ canvas#view:active{cursor:grabbing}
 .chart .pt{fill:var(--accent);stroke:var(--panel);stroke-width:2}
 .chart .best{fill:none;stroke:var(--text);stroke-width:2}
 .chart .cross{stroke:var(--line-2);stroke-width:1}
+.chart .pt.off{fill:var(--panel);stroke:var(--accent);stroke-width:1.5}
+.chart .picks{cursor:pointer}
+.chart .save{display:flex;gap:4px 14px;align-items:center;margin-top:8px;font-size:12px;color:var(--faint)}
+.link{background:none;border:none;color:var(--accent);padding:4px 2px;font-size:12px;font-weight:500;border-radius:4px}
+.link:hover:not(:disabled){text-decoration:underline;filter:none}
 .chart-t{font-size:13px;color:var(--text);margin:0 0 8px;font-weight:600}
 .chart-s{font-size:12px;color:var(--muted);margin:0 0 10px;max-width:70ch}
 .tip{position:absolute;pointer-events:none;background:var(--panel-2);border:1px solid var(--line-2);
@@ -503,6 +520,7 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
         </div>
         <div class="err" id="e-mat"></div>
         <div class="result" id="r-mat" style="display:none"></div>
+        <div class="row"><button id="b-look-a" class="ghost small">Look at side A</button><button id="b-look-b" class="ghost small">Look at side B</button></div>
       </div>
     </section>
 
@@ -538,6 +556,7 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
           so the first one on a cold prefix can take a minute. Watch the tray below.</div>
         <div class="err" id="e-pot"></div>
         <div class="result" id="r-pot" style="display:none"></div>
+        <div class="note" id="n-cover" style="display:none"></div>
       </div>
       <div class="panel">
         <h3>Optimise both bulks</h3>
@@ -552,6 +571,7 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
         <div class="row"><button id="b-opt">Optimise A and B</button></div>
         <div class="err" id="e-opt"></div>
         <div class="result" id="r-opt" style="display:none"></div>
+        <div class="chart" id="c-opt"></div>
       </div>
     </section>
 
@@ -570,12 +590,27 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
           <div class="field"><label for="s-thick">Or thickness (Å)</label><input id="s-thick" type="number" step="any" value="" placeholder="use layers" min="0"/></div>
           <div class="field"><label for="s-vacuum">Vacuum (Å)</label><input id="s-vacuum" type="number" value="0" step="0.5" /></div>
         </div>
+        <details class="more" id="f-cut"><summary>Cut at a chosen height</summary>
+          <p class="hint">Leave empty to get every termination. A number from 0 to 1 cuts between the planes at that
+            fraction of the repeat along the normal, and gives one surface.</p>
+          <div class="grid"><div class="field"><label for="s-cut-a">Cut height A</label><input id="s-cut-a" type="number" step="any" min="0" max="0.999999" placeholder="every termination" /></div>
+          <div class="field"><label for="s-cut-b">Cut height B</label><input id="s-cut-b" type="number" step="any" min="0" max="0.999999" placeholder="every termination" /></div></div></details>
         <div class="row"><button id="b-surf">Generate both sides</button>
           <button id="b-thick" class="ghost">Preview thickness</button></div>
         <div id="t-thick"></div>
         <div class="err" id="e-surf"></div>
         <div id="t-surf-a"></div>
         <div id="t-surf-b"></div>
+        <div class="row" id="f-looks" style="display:none"><button id="b-look-sa" class="ghost small">Look at chosen surface A</button><button id="b-look-sb" class="ghost small">Look at chosen surface B</button></div>
+      </div>
+      <div class="panel" id="p-mol">
+        <h3>Molecules left whole</h3>
+        <p class="chart-s">For crystals made of molecules, or with groups such as PS₄. Name the bonds that must
+          not be cut, with the longest length each may have. CALM then checks the two chosen terminations.</p>
+        <div class="grid"><div class="field"><label for="k-bonds">Bonds to keep</label><input id="k-bonds" placeholder="P-S 2.4, S-O 1.7" /></div></div>
+        <div class="row"><button id="b-mol" class="ghost">Check the terminations</button></div>
+        <div class="err" id="e-mol"></div>
+        <div id="t-mol"></div>
       </div>
       <div class="panel">
         <h3>Or sweep the orientations</h3>
@@ -585,6 +620,12 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
           <div class="field"><label for="w-a">Faces of A</label><input id="w-a" value="1 1 1; 1 0 0; 1 1 0" /></div>
           <div class="field"><label for="w-b">Faces of B</label><input id="w-b" value="1 1 1; 1 0 0; 1 1 0" /></div>
         </div>
+        <details class="more"><summary>Faces with several terminations</summary>
+          <p class="hint">CALM will not guess which one you mean. Give one termination number for each face above, in the
+            same order, separated by semicolons, such as 0; 1; 0. The numbers are those in the tables of the panel above.
+            Leave a place empty where a face has only one.</p>
+          <div class="grid"><div class="field"><label for="w-ca">Terminations of A</label><input id="w-ca" placeholder="one per face" /></div>
+          <div class="field"><label for="w-cb">Terminations of B</label><input id="w-cb" placeholder="one per face" /></div></div></details>
         <div class="row"><button id="b-sweep" class="ghost">Sweep orientations</button></div>
         <div class="err" id="e-sweep"></div>
         <div class="chart" id="c-sweep"></div>
@@ -610,7 +651,20 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
         <div class="row"><button id="b-search">Search interfaces</button></div>
         <div class="err" id="e-search"></div>
         <div class="result" id="r-search" style="display:none"></div>
+        <div class="chart" id="c-cands"></div>
+        <div class="row" id="f-cands" style="display:none"><label for="q-sort">Order by</label>
+          <select id="q-sort"><option value="rank">rank</option><option value="max_principal_strain">strain</option><option value="n_atoms">atoms</option><option value="d_area">area mismatch</option><option value="d_gamma_deg">angle mismatch</option></select>
+          <label class="check"><input id="q-front" type="checkbox" /><span>Pareto front only</span></label></div>
         <div id="t-cands"></div>
+      </div>
+      <div class="panel">
+        <h3>Compare saved searches</h3>
+        <p class="chart-s">Puts the candidates of several searches together and finds the best of all of them. Each search must have kept
+          every candidate it admitted: raise Max candidates if CALM says one is incomplete. Click a row to use it.</p>
+        <div class="checks" id="pool-list"></div>
+        <div class="row"><button id="b-pool" class="ghost">Compare searches</button></div>
+        <div class="err" id="e-pool"></div>
+        <div id="c-pool"></div>
       </div>
     </section>
 
@@ -641,9 +695,14 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
         <div class="note" id="n-near" style="display:none"></div>
       </div>
       <div class="panel" id="p-view" style="display:none">
-        <h3>Structure <span id="view-hint" style="text-transform:none;letter-spacing:0;color:var(--faint)">— drag or arrow keys to rotate, scroll or + and − to zoom</span></h3>
+        <h3>Structure <span id="view-hint" style="text-transform:none;letter-spacing:0;color:var(--faint)">— drag or arrow keys to rotate, Shift and drag to move, scroll or + and − to zoom</span></h3>
         <canvas id="view" role="img" tabindex="0" aria-label="Interface structure"></canvas>
-        <div class="row"><button id="b-face" class="ghost small">Reset view</button></div>
+        <div class="film" id="f-film" style="display:none"><button id="b-play" class="ghost small">Play</button><input id="v-frame" type="range" min="0" value="0" aria-label="Relaxation step" /><span id="v-step"></span></div>
+        <div class="row" id="v-bar"><button data-v="front" class="ghost small">Front</button><button data-v="side" class="ghost small">Side</button><button data-v="top" class="ghost small">Top</button>
+          <select id="v-rep" aria-label="Repeat the cell"><option value="1">1 × 1 cell</option><option value="2">2 × 2 cells</option><option value="3">3 × 3 cells</option></select>
+          <button data-v="png" class="ghost small">Save picture</button>
+          <button id="b-face" class="ghost small">Reset view</button>
+          <button id="b-look-i" class="ghost small">Facts and export</button></div>
       </div>
     </section>
 
@@ -681,6 +740,7 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
         <h3>Strain partition</h3>
         <div class="grid">
           <div class="field"><label for="a-points">Alpha samples</label><input id="a-points" type="number" value="9" min="3" max="21" /></div>
+          <div class="field"><label for="a-metric">Find the lowest</label><select id="a-metric"><option value="gamma_eV_per_A2">interface excess energy</option><option value="total_energy_eV">total energy</option><option value="potential_energy_density_eV_per_A2">total energy per area</option></select></div>
         </div>
         <div class="row"><button id="b-part-scan">Scan alpha</button></div>
         <div class="err" id="e-part"></div>
@@ -693,10 +753,14 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
           <div class="field"><label for="x-steps">Max steps</label><input id="x-steps" type="number" value="200" min="1" /></div>
           <div class="field"><label for="x-cell">Relax cell</label>
             <span class="check"><input id="x-cell" type="checkbox" /><span>also relax the cell</span></span></div>
+          <div class="field"><label for="x-film">Playback</label>
+            <span class="check"><input id="x-film" type="checkbox" /><span>keep every step</span></span></div>
         </div>
         <div class="row"><button id="b-relax" class="ghost">Relax interface</button></div>
         <div class="err" id="e-relax"></div>
         <div class="result" id="r-relax" style="display:none"></div>
+        <div class="row" id="f-play" style="display:none"><button id="b-film" class="ghost small">Play it in the viewer</button></div>
+        <div class="chart" id="c-relax"></div>
       </div>
     </section>
 
@@ -726,6 +790,18 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
         <div class="result" id="r-energy" style="display:none"></div>
       </div>
       <div class="panel">
+        <h3>Several candidates</h3>
+        <p class="chart-s">Builds candidates of the current search one after another, relaxes them if you ask, and works out
+          the energy of each with the convention above. It uses the gap, shift and strain sharing of stage 05 and the
+          relaxation settings of stage 06. Click a row to make that interface current.</p>
+        <div class="grid"><div class="field"><label for="y-ranks">Ranks, 12 at most</label><input id="y-ranks" value="0 1 2" /></div>
+          <div class="field"><label for="y-relax">Before the energy</label><span class="check"><input id="y-relax" type="checkbox" /><span>relax each one</span></span></div></div>
+        <div class="row"><button id="b-batch" class="ghost">Run them all</button></div>
+        <div class="err" id="e-batch"></div>
+        <div class="chart" id="c-batch"></div>
+        <div id="t-batch"></div>
+      </div>
+      <div class="panel">
         <h3>Your own energies</h3>
         <p class="chart-s">For energies from DFT or another code. Write the three structures, run them
           with the same settings, then enter the total energies. The slabs are the two sides exactly as
@@ -747,6 +823,7 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
         <div class="checks" id="cmp-list"></div>
         <div class="row"><button id="b-cmp" class="ghost">Compare</button></div>
         <div class="err" id="e-cmp"></div>
+        <div class="chart" id="c-cmpc"></div>
         <div id="c-cmp"></div>
       </div>
     </section>
@@ -762,6 +839,7 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
         <div class="grid">
           <div class="field"><label for="u-pot">GPU potential</label><select id="u-pot"></select></div>
           <div class="field"><label for="u-min">Time limit (min)</label><input id="u-min" type="number" value="30" min="5" max="60" /></div>
+          <div class="field"><label for="u-cand">Rank to build</label><input id="u-cand" type="number" value="0" min="0" /></div>
         </div>
         <div class="grid" id="f-gown" style="display:none;margin-top:14px">
           <div class="field"><label for="u-fam">Model type</label><select id="u-fam"></select></div><div class="field"><label for="u-model">Path to your model</label><input id="u-model" list="u-known" placeholder="/p/lustre5/…/my-model.pt" /><datalist id="u-known"></datalist></div><div class="field"><label for="u-dtype">dtype</label><select id="u-dtype"><option>float32</option><option>float64</option></select></div><div class="field" id="f-uhead"><label for="u-head" id="l-uhead">Head</label><input id="u-head" /></div>
@@ -772,8 +850,8 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
           <label class="check"><input id="u-reg" type="checkbox" checked /><span>Registry</span></label>
           <label class="check"><input id="u-relax" type="checkbox" checked /><span>Relax</span></label>
         </div>
-        <div class="hint">Every other setting comes from the fields in stages 02 to 07. The run builds
-          the top-ranked candidate of its own search, not the row chosen in stage 04. It uses the
+        <div class="hint">Every other setting comes from the fields in stages 02 to 07. The run makes its own
+          search with its own lattice constants and builds the rank given above: 0 is the best. It does not use the row chosen in stage 04. It uses the
           terminations chosen in stage 03, the gaps and shift in stage 05, and the scan settings in stage 06.</div>
         <div class="row"><button id="b-gpu">Submit to one node</button></div>
         <div class="hint" id="u-nodes"></div>
@@ -803,7 +881,11 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
         <div class="row"><button id="b-ws">Open workspace</button>
           <button id="b-man" class="ghost">Write manifest</button>
           <button id="b-vman" class="ghost">Check manifests</button></div>
-        <div class="row"><button id="b-fig" class="ghost">CALM figure of selected row</button>
+        <div class="row"><label for="f-kind">Figure</label><select id="f-kind" disabled><option>choose a row first</option></select>
+          <button id="b-fig" class="ghost">CALM figure of selected row</button>
+          <button id="b-tab" class="ghost">CALM table (CSV)</button></div>
+        <div class="row"><button id="b-look" class="ghost">Look at selected row</button>
+          <button id="b-name" class="ghost">Name it</button>
           <button id="b-trace" class="ghost">History of selected row</button>
           <button id="b-del" class="ghost">Delete selected row</button></div>
         <div class="hint" id="w-path"></div>
@@ -826,6 +908,21 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
   </main>
 </div>
 
+<dialog class="look" id="look" aria-labelledby="x-title">
+  <div class="look-h"><h2 id="x-title"></h2><button id="x-close" class="ghost small">Close</button></div>
+  <canvas id="x-view" role="img" tabindex="0" aria-label="Structure"></canvas>
+  <div class="row" id="x-bar"><button data-v="front" class="ghost small">Front</button><button data-v="side" class="ghost small">Side</button><button data-v="top" class="ghost small">Top</button>
+          <select id="x-rep" aria-label="Repeat the cell"><option value="1">1 × 1 cell</option><option value="2">2 × 2 cells</option><option value="3">3 × 3 cells</option></select>
+          <button data-v="png" class="ghost small">Save picture</button></div>
+  <div class="row"><label for="x-form">Export as</label><select id="x-form"><option value="vasp">POSCAR</option><option value="cif">CIF</option><option value="extxyz">XYZ</option></select>
+    <span id="x-framef"><select id="x-frame" aria-label="Cell"><option value="source">cell as stored</option><option value="conventional">conventional cell</option><option value="primitive">primitive cell</option></select></span>
+    <button id="x-export" class="ghost small">Export</button>
+    <button id="x-sp" class="ghost small">Energy and forces</button></div>
+  <div class="err" id="x-err"></div>
+  <div class="ok" id="x-ok"></div>
+  <div class="result" id="x-spr" style="display:none"></div>
+  <div id="x-facts"></div>
+</dialog>
 <div class="sr" id="say" role="status"></div>
 <div class="tray" id="tray">
   <div class="tray-bar" id="tray-bar">
@@ -968,6 +1065,9 @@ async function loadStatus(){
   e.conventions.forEach(c => cv.appendChild(new Option(c.replace(/_/g," "), c)));
   const tut = $("#m-name"); tut.innerHTML = "";
   (e.tutorial_structures||["cu","ni"]).forEach(t => tut.appendChild(new Option(t, t)));
+  const f = e.features || {};   // an older CALM lacks some of these
+  $("#f-cut").style.display = f.cut ? "" : "none"; $("#p-mol").style.display = f.molecules ? "" : "none";
+  [...$("#a-metric").options].forEach(x => { x.hidden = x.disabled = !(f.metrics || ["gamma_eV_per_A2"]).includes(x.value); });
   togglePotFields();
   if(e.calm_import_error) $("#e-mat").textContent = e.calm_import_error;
 }
@@ -1028,13 +1128,13 @@ function invalidate(from){
   EPOCH++;
   document.querySelectorAll(".err").forEach(n => { n.textContent = ""; });
   const at = ORDER.indexOf(from);
-  if(at <= 0){ S.surfA = S.surfB = S.sweep = null; S.idxA = S.idxB = 0; clean("#t-surf-a","#t-surf-b","#c-sweep"); }
-  if(at <= 1){ S.search = null; S.cand = 0; clean("#r-search","#t-cands"); }
-  if(at <= 2){ S.iface = S.struct = null; clean("#r-build"); nearNote(); $("#p-view").style.display = "none"; }
-  clean("#c-gap","#c-reg","#c-part","#r-relax","#t-chk","#r-energy","#c-cmp","#k-build","#k-own","#t-thick");
+  if(at <= 0){ S.surfA = S.surfB = S.sweep = null; S.idxA = S.idxB = 0; clean("#t-surf-a","#t-surf-b","#c-sweep"); $("#f-looks").style.display = "none"; }
+  if(at <= 1){ S.search = null; S.cand = 0; clean("#r-search","#t-cands","#c-cands","#c-batch","#t-batch"); $("#f-cands").style.display = "none"; }
+  if(at <= 2){ S.iface = S.struct = null; clean("#r-build"); nearNote(); stopFilm(); $("#p-view").style.display = "none"; }
+  clean("#c-gap","#c-reg","#c-part","#r-relax","#c-relax","#t-chk","#r-energy","#c-cmp","#c-cmpc","#k-build","#k-own","#t-thick","#t-mol"); $("#f-play").style.display = "none";
 }
 /* Another potential: every number worked out with the old one goes. */
-function newPotential(){ EPOCH++; clean("#c-gap","#c-reg","#c-part","#r-relax","#r-energy","#c-cmp","#r-opt"); }
+function newPotential(){ EPOCH++; clean("#c-gap","#c-reg","#c-part","#r-relax","#c-relax","#r-energy","#c-cmp","#c-cmpc","#r-opt","#c-opt","#c-batch","#t-batch"); $("#f-play").style.display = "none"; }
 
 /* ======================================================================
    stage 1 — materials
@@ -1069,10 +1169,19 @@ function drawMaterials(){
   cells("#r-mat", [["Side A", S.matA], ["Side B", S.matB]].map(([k,m]) =>
     [k, m ? `${m.meta.formula} · ${m.meta.n_atoms} atoms` + (m.meta.optimised_with ? " · optimised" : "") : "not loaded"]));
 }
+/* Say at once when the model has never seen one of the elements. */
+async function cover(){
+  const n = $("#n-cover"), ids = [S.matA, S.matB].filter(Boolean).map(m => m.id); n.style.display = "none";
+  if(!S.pot || !ids.length) return;
+  try {
+    const at = EPOCH, c = await run("coverage", {potential_id:S.pot.id, materials:ids}, "check elements"); if(at !== EPOCH) return;
+    if(c.missing.length){ n.style.display = ""; n.textContent = `${S.pot.meta.label} does not cover ${c.missing.join(", ")}. Choose another potential for these crystals.`; }
+  } catch(e){}   // a hint only: the steps below say it too
+}
 function setMaterial(side, m){ S["mat"+side] = m; invalidate("surf"); drawMaterials(); remember(); }
 ["A","B"].forEach(side => $("#b-mat-"+side.toLowerCase()).addEventListener("click", e =>
   guard(e.target, "#e-mat", async () => {
-    setMaterial(side, await run("material", matBody(), "load side "+side)); clean("#r-opt"); await refreshWorkspace();
+    setMaterial(side, await run("material", matBody(), "load side "+side)); clean("#r-opt","#c-opt"); await cover(); await refreshWorkspace();
   })));
 
 /* Three families take a head. Orb means its architecture by it, SevenNet-Omni its training set. */
@@ -1134,7 +1243,7 @@ $("#b-pot").addEventListener("click", e => guard(e.target, "#e-pot", async () =>
     if($("#p-head").value) body.head = $("#p-head").value;
   }
   S.pot = await run("potential", body, "register "+fam); newPotential();
-  drawPotential(); remember(); await refreshWorkspace();
+  drawPotential(); remember(); await cover(); await refreshWorkspace();
 }));
 $("#b-opt").addEventListener("click", e => guard(e.target, "#e-opt", async () => {
   if(!S.matA || !S.matB) throw new Error("Load both sides first (stage 01)");
@@ -1152,6 +1261,7 @@ $("#b-opt").addEventListener("click", e => guard(e.target, "#e-opt", async () =>
     const [a0,a1] = [r.cell_before[0], r.cell_after[0]];
     return [[`Side ${side} a (Å)`, `${fmt(a0,4)} → ${fmt(a1,4)}`], [`Side ${side} change`, r.n_steps === 0 ? "none: already within fmax" : fmt(100*(a1/a0-1),2)+" %"]];
   }));
+  drawOpt(out);
   await refreshWorkspace();
 }));
 
@@ -1160,6 +1270,7 @@ $("#b-opt").addEventListener("click", e => guard(e.target, "#e-opt", async () =>
    ====================================================================== */
 function drawSurface(side){
   const data = S["surf"+side], host = $("#t-surf-"+side.toLowerCase()); host.innerHTML = "";
+  $("#f-looks").style.display = S.surfA && S.surfB ? "" : "none";
   if(!data) return;
   host.appendChild(el("h3","sub3",`Side ${side} — ${data.meta.count} termination(s)`));
   host.appendChild(table(["#","Miller","Formula","Atoms","Area Å²","Layers","Outer atoms, bottom / top"],
@@ -1168,9 +1279,10 @@ function drawSurface(side){
 }
 $("#b-surf").addEventListener("click", e => guard(e.target, "#e-surf", async () => {
   if(!S.matA || !S.matB) throw new Error("Load both sides first (stage 01)");
-  const common = { layers: num("#s-layers"), thickness: opt("#s-thick"), vacuum: num("#s-vacuum") };
-  const a = await run("surfaces", {material_id:S.matA.id, miller:$("#s-miller-a").value, ...common}, "surfaces A");
-  const b = await run("surfaces", {material_id:S.matB.id, miller:$("#s-miller-b").value, ...common}, "surfaces B");
+  const common = { layers: num("#s-layers"), thickness: opt("#s-thick"), vacuum: num("#s-vacuum") }, cut = i => S.env.features?.cut ? opt(i) : null;
+  const ca = cut("#s-cut-a"), cb = cut("#s-cut-b");
+  const a = await run("surfaces", {material_id:S.matA.id, miller:$("#s-miller-a").value, cut_phase:ca, ...common}, "surfaces A");
+  const b = await run("surfaces", {material_id:S.matB.id, miller:$("#s-miller-b").value, cut_phase:cb, ...common}, "surfaces B");
   const keep = S.sweep; invalidate("surf"); S.surfA = a; S.surfB = b;
   if(keep){ S.sweep = keep; drawSweep(); }
   drawSurface("A"); drawSurface("B"); remember(); await refreshWorkspace();
@@ -1185,6 +1297,13 @@ $("#b-thick").addEventListener("click", e => guard(e.target, "#e-surf", async ()
   host.appendChild(table(["Side","Bottom / top","Layers","Real thickness Å","Atoms","Within limit"], d.rows.map(x =>
     [x.side, x.bottom+" / "+x.top, x.generation.layers, fmt(x.generation.thickness_A,2), x.generation.n_atoms, x.generation.within_layer_limit ? "yes" : tag("no","bad")])));
 }));
+$("#b-mol").addEventListener("click", e => guard(e.target, "#e-mol", async () => {
+  if(!S.surfA || !S.surfB) throw new Error("Generate surfaces first");
+  const h = $("#t-mol"); h.innerHTML = "";
+  const {rows} = await run("molecule_check", {surfaces_a:S.surfA.id, surfaces_b:S.surfB.id, index_a:S.idxA, index_b:S.idxB, bonds:$("#k-bonds").value}, "molecule check");
+  h.appendChild(table(["Side","Result","Bonds cut","Molecules checked","Detail"], rows.map(x =>
+    [x.side, x.intact === null ? tag("not checked") : x.intact ? tag("whole","good") : tag("cut","bad"), x.cut, x.molecules, x.detail || "—"])));
+}));
 const searchBody = () => ({
   max_principal_strain:num("#q-strain"), max_atoms:num("#q-atoms"),
   max_supercell_index:num("#q-index"), max_candidates:num("#q-cands"),
@@ -1195,7 +1314,7 @@ const buildBody = () => ({strain_partition:$("#b-part").value, alpha:num("#b-alp
 $("#b-sweep").addEventListener("click", e => guard(e.target, "#e-sweep", async () => {
   if(!S.matA || !S.matB) throw new Error("Load both sides first (stage 01)");
   S.sweep = await run("sweep", {material_a:S.matA.id, material_b:S.matB.id,
-    millers_a:$("#w-a").value, millers_b:$("#w-b").value, layers:num("#s-layers"), thickness:opt("#s-thick"), ...searchBody()}, "orientation sweep");
+    millers_a:$("#w-a").value, millers_b:$("#w-b").value, cuts_a:$("#w-ca").value, cuts_b:$("#w-cb").value, layers:num("#s-layers"), thickness:opt("#s-thick"), ...searchBody()}, "orientation sweep");
   drawSweep(); remember(); await refreshWorkspace();
 }));
 function drawSweep(){
@@ -1214,7 +1333,7 @@ function drawSweep(){
       const r = m.rows.find(x => hkl(x.miller_a)===hkl(a) && hkl(x.miller_b)===hkl(b));
       const c = el("button"); c.type = "button";
       if(!r || r.min_strain === null){
-        c.disabled = true; c.textContent = r && r.error ? "failed" : "no match"; if(r && r.error) c.title = r.error;
+        c.disabled = true; c.textContent = r && r.status === "ambiguous" ? "which termination?" : r && r.error ? "failed" : "no match"; if(r && r.error) c.title = r.error;
       } else {
         const p = hi > lo ? 100*(r.min_strain-lo)/(hi-lo) : 0;
         c.style.background = `color-mix(in oklab,var(--heat-hi) ${p}%,var(--heat-lo))`;
@@ -1233,6 +1352,9 @@ function drawSweep(){
     });
   });
   const w = el("div"); w.style.overflowX = "auto"; w.appendChild(g); host.appendChild(w);
+  if(m.rows.some(r => r.status === "ambiguous")) host.appendChild(el("p","hint","A face marked “which termination?” has several. Open “Faces with several terminations” above and choose one for it."));
+  saveBar(host, null, "orientation-sweep", [["Miller A","Miller B","Smallest strain","Kept","Admitted","Status"],
+    m.rows.map(r => [hkl(r.miller_a), hkl(r.miller_b), r.min_strain, r.n_retained, r.n_admitted, r.status])]);
 }
 async function guardQuiet(errSel, fn){ $(errSel).textContent = ""; try { await fn(); } catch(e){ $(errSel).textContent = e.message || String(e); } }
 
@@ -1244,13 +1366,51 @@ function drawSearch(){
   cells("#r-search", [["Pair", m.label], ["Candidates", m.rows.length], ["Admitted", m.n_admitted ?? "—"],
     ["Retained", m.n_retained ?? "—"], ["Complete", m.complete ? "yes" : "no"],
     ["Elapsed", m.elapsed == null ? "from sweep" : m.elapsed.toFixed(2)+" s"]]);
-  const wrap = $("#t-cands"); wrap.innerHTML = "";
+  const wrap = $("#t-cands"); wrap.innerHTML = ""; clean("#c-cands"); $("#f-cands").style.display = "none";
   if(!m.rows.length){ wrap.appendChild(el("p","hint","No candidate met these settings. Raise the strain ceiling or the atom budget.")); return; }
-  wrap.appendChild(table(["Rank","Strain","Score","Atoms","Miller A","Miller B","ΔArea","Δγ°",""],
-    m.rows.map(r => [r.rank, fmt(r.max_principal_strain,5), fmt(r.score,5), r.n_atoms, hkl(r.miller_a), hkl(r.miller_b),
+  $("#f-cands").style.display = "";
+  const by = $("#q-sort").value, val = r => r[by] === null || r[by] === undefined ? Infinity : Math.abs(r[by]);
+  const seen = m.rows.map((r,i) => i).filter(i => !$("#q-front").checked || m.rows[i].is_pareto).sort((a,b) => val(m.rows[a]) - val(m.rows[b]) || a - b);
+  const tb = table(["Rank","Strain","Score","Atoms","Miller A","Miller B","ΔArea","Δγ°",""],
+    seen.map(i => m.rows[i]).map(r => [r.rank, fmt(r.max_principal_strain,5), fmt(r.score,5), r.n_atoms, hkl(r.miller_a), hkl(r.miller_b),
       fmt(r.d_area,4), fmt(r.d_gamma_deg,3), r.buildable ? (r.is_pareto ? tag("pareto","acc") : "") : tag("not buildable","bad")]),
-    {sel:S.cand, pick:i => { if(S.cand === i) return; S.cand = i; invalidate("iface"); remember(); }}));
+    {sel:seen.indexOf(S.cand), pick:n => { const i = seen[n]; if(S.cand === i) return; S.cand = i; ringCand(); invalidate("iface"); remember(); }});
+  wrap.appendChild(tb); drawCands(m, i => { const n = seen.indexOf(i); if(n >= 0) tb.querySelectorAll("tbody tr")[n].click(); }, new Set(seen));
 }
+["#q-sort","#q-front"].forEach(i => $(i).addEventListener("change", () => { if(S.search) drawSearch(); }));
+let ringCand = () => {};
+/* Every candidate by size and strain. A click chooses the same row in the table. */
+function drawCands(m, pick, seen){
+  const host = $("#c-cands"); host.innerHTML = "";
+  const good = m.rows.map((r,i) => ({...r, i})).filter(r => seen.has(r.i) && r.max_principal_strain !== null && r.n_atoms);
+  ringCand = () => {}; if(good.length < 2) return;
+  host.appendChild(el("p","chart-t","Size against strain"));
+  host.appendChild(el("p","chart-s","Lower and further left is better. Filled points are on the Pareto front: no other candidate beats them on both size and cell mismatch. Click a point to choose it."));
+  const xs = good.map(r => r.n_atoms), ys = good.map(r => 100*r.max_principal_strain);
+  const f = frame(Math.min(...xs), Math.max(...xs), 0, Math.max(...ys)*1.08 || 1, "atoms in the cell", "Candidates by size and strain", "strain (%)");
+  const pts = good.map(r => ({...r, px:f.X(r.n_atoms), py:f.Y(100*r.max_principal_strain)}));
+  [...pts].sort((a,b) => a.is_pareto - b.is_pareto).forEach(p => f.svg.appendChild(sv("circle",{class:"pt"+(p.is_pareto ? "" : " off"),cx:p.px,cy:p.py,r:p.is_pareto ? 6 : 5})));
+  const ring = sv("circle",{class:"best",r:10}), over = sv("circle",{class:"best",r:8,visibility:"hidden"}); f.svg.append(ring, over); let at = null;
+  ringCand = () => { const p = pts.find(q => q.i === S.cand); ring.setAttribute("visibility", p ? "visible" : "hidden"); if(p){ ring.setAttribute("cx",p.px); ring.setAttribute("cy",p.py); } };
+  ringCand(); f.put(host);
+  hover(host, f.svg, f.W, pts, p => [`rank ${p.rank}`, `${p.n_atoms} atoms, strain ${(100*p.max_principal_strain).toFixed(3)} %`, p.is_pareto ? "on the Pareto front" : "", p.buildable ? "" : "not buildable"].filter(Boolean),
+    p => { at = p; over.setAttribute("visibility", p ? "visible" : "hidden"); if(p){ over.setAttribute("cx",p.px); over.setAttribute("cy",p.py); } });
+  f.svg.classList.add("picks"); f.svg.addEventListener("click", () => at && pick(at.i));
+  f.svg.addEventListener("keydown", ev => { if(at && (ev.key === "Enter" || ev.key === " ")){ ev.preventDefault(); pick(at.i); } });
+  saveBar(host, f.svg, "candidates", [["Rank","Strain","Score","Atoms","Miller A","Miller B","Area mismatch","Angle mismatch (deg)","Pareto"],
+    good.map(r => [r.rank, r.max_principal_strain, r.score, r.n_atoms, hkl(r.miller_a), hkl(r.miller_b), r.d_area, r.d_gamma_deg, r.is_pareto ? "yes" : "no"])]);
+}
+$("#b-pool").addEventListener("click", e => guard(e.target, "#e-pool", async () => {
+  const ids = [...document.querySelectorAll("#pool-list input:checked")].map(i => i.value), h = $("#c-pool"); h.innerHTML = "";
+  if(ids.length < 2) throw new Error("Choose at least two saved searches");
+  const r = await run("pool", {ids}, "compare searches");
+  h.appendChild(el("p","chart-t",`${r.rows.length} of ${r.total} candidates are on the shared Pareto front`));
+  h.appendChild(table(["Search","Rank","Strain","Atoms"], r.rows.map(x => [x.label, x.rank, fmt(x.max_principal_strain,5), x.n_atoms]),
+    {pick:i => guardQuiet("#e-pool", async () => { const x = r.rows[i], it = saved(x.search_id); if(!it) throw new Error("That search has been deleted");
+      const note = putSearch(it, x.index); remember(); $("#k-ws").textContent = "";
+      $("#st-search").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); if(note) throw new Error(note.trim()); })}));
+  figure(h, r, "CALM figure: searches compared");
+}));
 $("#b-search").addEventListener("click", e => guard(e.target, "#e-search", async () => {
   if(!S.surfA || !S.surfB) throw new Error("Generate surfaces first (stage 03), or choose a pair from the sweep");
   const got = await run("search", {surfaces_a:S.surfA.id, surfaces_b:S.surfB.id, index_a:S.idxA, index_b:S.idxB, ...searchBody()}, "interface search");
@@ -1276,7 +1436,7 @@ async function setInterface(iface){
     ["Gap as built Å", fmt(m.gap,2)+(m.periodic_gap != null && m.periodic_gap !== m.gap ? " / "+fmt(m.periodic_gap,2) : "")], ["Alpha", fmt(m.alpha,2)], ["Miller", (m.miller_a||[]).join("")+" / "+(m.miller_b||[]).join("")]]);
   try { S.struct = await run("structure", {interface_id:iface.id}, "read geometry"); }
   catch(e){ if(S.iface === iface){ S.struct = null; nearNote(); $("#p-view").style.display = "none"; } throw e; }
-  nearNote(); $("#p-view").style.display = ""; initView(); remember(); await refreshWorkspace();
+  nearNote(); stopFilm(); $("#p-view").style.display = ""; initView(); remember(); await refreshWorkspace();
 }
 $("#b-build").addEventListener("click", e => guard(e.target, "#e-build", async () => {
   if(!S.search) throw new Error("Run a search first (stage 04)");
@@ -1296,12 +1456,14 @@ $("#b-chk").addEventListener("click", e => guard(e.target, "#e-build", async () 
 }));
 
 /* ---- a small structure viewer: depth-sorted discs, drag to turn --------- */
-const VIEW = {turn:0, tilt:0, zoom:1, drag:false, px:0, py:0, of:null};
+const VIEW = {turn:0, tilt:0, zoom:1, ox:0, oy:0, rep:1, drag:false, px:0, py:0, of:null, st:() => S.struct};
+const LOOK = {turn:0, tilt:0, zoom:1, ox:0, oy:0, rep:1, drag:false, px:0, py:0, of:null, struct:null, st:() => LOOK.struct};
 /* Start with the interface normal up and the longer in-plane side across the
    screen, which shows both contacts of a long, narrow cell. */
-function faceView(){
-  const c = (S.struct && S.struct.cell) || [], v = c.length === 3 ? [c[0],c[1]].sort((a,b) => Math.hypot(...b) - Math.hypot(...a))[0] : [1,0,0];
-  Object.assign(VIEW, {turn:0.16 - Math.atan2(v[1],v[0]), tilt:0.14, zoom:1, of:S.iface && S.iface.id});
+function faceView(V = VIEW, way = "start"){
+  const st = V.st(), c = (st && st.cell) || [], v = c.length === 3 ? [c[0],c[1]].sort((a,b) => Math.hypot(...b) - Math.hypot(...a))[0] : [1,0,0];
+  const turn = -Math.atan2(v[1],v[0]);
+  Object.assign(V, {turn:turn + {start:.16, front:0, side:Math.PI/2, top:0}[way], tilt:{start:.14, front:0, side:0, top:Math.PI/2}[way], zoom:1, ox:0, oy:0});
 }
 /* A canvas inherits no CSS, so every colour it paints is read from the
    custom properties at draw time. Read once per draw, not per atom. */
@@ -1311,114 +1473,167 @@ function palette(){
   const el = {};
   ["Cu","Ni","Al","Fe","O","Si","C","H"].forEach(k => el[k] = v("--el-"+k));
   return {el, fallback:v("--el-x"), wire:v("--wire"), label:v("--view-label"),
-          sideA:v("--side-a"), sideB:v("--side-b"),
+          sideA:v("--side-a"), sideB:v("--side-b"), line:v("--faint"), back:v("--view-1"),
           accent:v("--accent"), accentRGB:v("--accent-rgb"), inkRGB:v("--ink-rgb")};
 }
 /* The window moved to a screen of another density: the canvases need new pixels. */
 function onDensity(fn){ matchMedia(`(resolution:${devicePixelRatio}dppx)`).addEventListener("change", () => { fn(); onDensity(fn); }, {once:true}); }
 function initView(){
-  const cv = $("#view");
-  if(!S.iface || VIEW.of !== S.iface.id) faceView();
-  const draw = () => drawView(cv);
+  if(!S.iface || VIEW.of !== S.iface.id){ faceView(); VIEW.of = S.iface && S.iface.id; }
+  $("#view").setAttribute("aria-label", `Interface structure: ${S.struct.formula}, ${S.struct.n_atoms} atoms. Arrow keys rotate it, with Shift they move it, plus and minus zoom.`);
+  wireView($("#view"), VIEW, $("#v-bar"), "interface");
+}
+function wireView(cv, V, bar, name){
+  const draw = () => drawView(cv, V);
   const resize = () => { const dpr = Math.min(window.devicePixelRatio||1, 2), w = Math.round(cv.clientWidth*dpr), h = Math.round(cv.clientHeight*dpr);
     if(!w || !h) return; if(cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; } draw(); };
-  cv.setAttribute("aria-label", `Interface structure: ${S.struct.formula}, ${S.struct.n_atoms} atoms. Arrow keys rotate it, plus and minus zoom.`);
+  const tilt = t => Math.max(-1.571, Math.min(1.571, t)), zoom = k => { V.zoom = Math.max(.3, Math.min(8, V.zoom*k)); };
+  V.draw = draw;
   if(!cv.dataset.wired){
     cv.dataset.wired = "1";
-    cv.addEventListener("pointerdown", ev => { VIEW.drag=true; VIEW.px=ev.clientX; VIEW.py=ev.clientY;
+    cv.addEventListener("pointerdown", ev => { V.drag = ev.shiftKey || ev.button ? "move" : "turn"; V.px=ev.clientX; V.py=ev.clientY;
       cv.setPointerCapture(ev.pointerId); });
-    cv.addEventListener("pointermove", ev => { if(!VIEW.drag) return;
-      VIEW.turn += (ev.clientX-VIEW.px)*0.01;
-      VIEW.tilt = Math.max(-1.57, Math.min(1.57, VIEW.tilt + (ev.clientY-VIEW.py)*0.01));
-      VIEW.px=ev.clientX; VIEW.py=ev.clientY; draw(); });
-    const stop = () => { VIEW.drag=false; };
+    cv.addEventListener("pointermove", ev => { if(!V.drag) return; const dx = ev.clientX-V.px, dy = ev.clientY-V.py;
+      if(V.drag === "move"){ V.ox += dx/cv.clientWidth; V.oy += dy/cv.clientHeight; }
+      else { V.turn += dx*0.01; V.tilt = tilt(V.tilt + dy*0.01); }
+      V.px=ev.clientX; V.py=ev.clientY; draw(); });
+    const stop = () => { V.drag=false; };
     cv.addEventListener("pointerup", stop); cv.addEventListener("pointercancel", stop);
-    cv.addEventListener("wheel", ev => { ev.preventDefault();
-      VIEW.zoom = Math.max(0.3, Math.min(4, VIEW.zoom * (ev.deltaY>0?0.92:1.09))); draw(); },
-      {passive:false});
+    cv.addEventListener("contextmenu", ev => ev.preventDefault());
+    cv.addEventListener("wheel", ev => { ev.preventDefault(); zoom(ev.deltaY>0?0.92:1.09); draw(); }, {passive:false});
     cv.addEventListener("keydown", ev => { if(ev.metaKey || ev.ctrlKey || ev.altKey) return;
-      const k = {ArrowLeft:[-.1,0,1], ArrowRight:[.1,0,1], ArrowUp:[0,-.1,1], ArrowDown:[0,.1,1], "+":[0,0,1.09], "=":[0,0,1.09], "-":[0,0,.92]}[ev.key]; if(!k) return;
-      ev.preventDefault(); VIEW.turn += k[0]; VIEW.tilt = Math.max(-1.57, Math.min(1.57, VIEW.tilt + k[1])); VIEW.zoom = Math.max(.3, Math.min(4, VIEW.zoom*k[2])); draw(); });
+      const k = {ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1]}[ev.key], z = {"+":1.09, "=":1.09, "-":.92}[ev.key]; if(!k && !z) return;
+      ev.preventDefault(); if(z) zoom(z); else if(ev.shiftKey){ V.ox += k[0]*.04; V.oy += k[1]*.04; } else { V.turn += k[0]*.1; V.tilt = tilt(V.tilt + k[1]*.1); } draw(); });
     new ResizeObserver(resize).observe(cv); onDensity(resize);
-    $("#b-face").addEventListener("click", () => { faceView(); draw(); });
+    bar.addEventListener("click", ev => { const v = ev.target.dataset.v; if(!v) return;
+      if(v === "png") return picture(cv, V, name); faceView(V, v); draw(); });
+    bar.querySelector("select").addEventListener("change", ev => { V.rep = +ev.target.value; draw(); });
+    if(V === VIEW) $("#b-face").addEventListener("click", () => { faceView(); draw(); });
   }
   resize();
 }
-function drawView(cv){
-  const st = S.struct; if(!st) return;
-  const C = palette();
-  const g = cv.getContext("2d");
-  const W = cv.width, H = cv.height;
+/* Elements without a colour of their own get a fixed one worked out from the symbol. */
+const tint = sym => { let h = 7; for(const c of sym) h = (h*31 + c.charCodeAt(0)) % 997; return `hsl(${Math.round(h*137.5) % 360} 48% 58%)`; };
+function drawView(cv, V = VIEW, solid = false){
+  const st = V.st(); if(!st) return;
+  const C = palette(), g = cv.getContext("2d"), W = cv.width, H = cv.height;
+  if(!g) return;
   g.clearRect(0,0,W,H);
-  const P = st.positions; if(!P.length) return;
-  const cell = st.cell || [];
-  const ok = cell.length === 3 && cell.every(v => Array.isArray(v) && v.length === 3);
+  if(solid){ g.fillStyle = C.back; g.fillRect(0,0,W,H); }
+  const film = V === VIEW && FILM ? FILM.frames[FILM.at] : null, P = film ? film.positions : st.positions; if(!P.length) return;
+  const cell = (film ? film.cell : st.cell) || [], ok = cell.length === 3 && cell.every(v => Array.isArray(v) && v.length === 3 && Math.hypot(...v) > 1e-6);
+  const n = ok ? V.rep : 1, at = (a,b,c) => [0,1,2].map(k => a*cell[0][k] + b*cell[1][k] + c*cell[2][k]);
 
-  // Centre on the cell when there is one, so the box and the atoms share an origin.
-  let cx=0, cy=0, cz=0;
-  if(ok){
-    cx = (cell[0][0]+cell[1][0]+cell[2][0])/2;
-    cy = (cell[0][1]+cell[1][1]+cell[2][1])/2;
-    cz = (cell[0][2]+cell[1][2]+cell[2][2])/2;
-  } else {
-    P.forEach(p => { cx+=p[0]; cy+=p[1]; cz+=p[2]; });
-    cx/=P.length; cy/=P.length; cz/=P.length;
-  }
-  const ct=Math.cos(VIEW.turn), st_=Math.sin(VIEW.turn), ce=Math.cos(VIEW.tilt), se=Math.sin(VIEW.tilt);
-  const rot = (px,py,pz) => { // turn about the interface normal, then tilt towards the reader
-    const x=px-cx, y=py-cy, z=pz-cz, far = x*st_ + y*ct;
+  // Centre on the cells when there are any, so the box and the atoms share an origin.
+  const mid = ok ? at(n/2, n/2, .5) : [0,1,2].map(k => P.reduce((t,p) => t + p[k], 0)/P.length);
+  const ct=Math.cos(V.turn), st_=Math.sin(V.turn), ce=Math.cos(V.tilt), se=Math.sin(V.tilt);
+  const rot = p => { // turn about the interface normal, then tilt towards the reader
+    const x=p[0]-mid[0], y=p[1]-mid[1], z=p[2]-mid[2], far = x*st_ + y*ct;
     return {x:x*ct - y*st_, y:z*ce + far*se, z:z*se - far*ce};
   };
-
-  // cell corners, so the periodic box is visible
-  let corners = [], edges = [];
-  if(ok){
-    for(let i=0;i<8;i++){
-      const a=(i&1), b=(i>>1&1), c=(i>>2&1);
-      corners.push(rot(a*cell[0][0]+b*cell[1][0]+c*cell[2][0],
-                       a*cell[0][1]+b*cell[1][1]+c*cell[2][1],
-                       a*cell[0][2]+b*cell[1][2]+c*cell[2][2]));
-    }
-    for(let i=0;i<8;i++) for(let j=i+1;j<8;j++){
-      const d=(i^j); if(d===1||d===2||d===4) edges.push([i,j]);
-    }
+  const boxes = [], pts = [];
+  for(let a=0;a<n;a++) for(let b=0;b<n;b++){
+    if(ok) boxes.push([0,1,2,3,4,5,6,7].map(i => rot(at(a+(i&1), b+(i>>1&1), i>>2&1))));
+    const o = ok ? at(a,b,0) : [0,0,0];
+    P.forEach((p,i) => { const q = rot([p[0]+o[0], p[1]+o[1], p[2]+o[2]]); q.i = i; pts.push(q); });
   }
-
-  const pts = P.map((p,i) => { const r = rot(p[0],p[1],p[2]); r.i = i; return r; });
-  // scale each axis independently: a tall thin slab should still fill the frame
   let sx=0.5, sy=0.5, sz=0.5;
-  pts.concat(corners).forEach(p => {
+  pts.concat(boxes.flat()).forEach(p => {
     sx=Math.max(sx,Math.abs(p.x)); sy=Math.max(sy,Math.abs(p.y)); sz=Math.max(sz,Math.abs(p.z));
   });
-  const sc = Math.min(W*0.46/(sx+0.7), H*0.43/(sy+0.7)) * VIEW.zoom;
-  const px = p => W/2 + p.x*sc, py = p => H/2 - p.y*sc;
+  const sc = Math.min(W*0.46/(sx+0.7), H*0.43/(sy+0.7)) * V.zoom;
+  const px = p => W/2 + V.ox*W + p.x*sc, py = p => H/2 + V.oy*H - p.y*sc;
 
-  if(ok){
-    g.strokeStyle = C.wire; g.lineWidth = Math.max(1, 1.1*(Math.min(W,H)/680));
-    edges.forEach(([i,j]) => { g.beginPath();
-      g.moveTo(px(corners[i]), py(corners[i])); g.lineTo(px(corners[j]), py(corners[j])); g.stroke(); });
-  }
+  g.strokeStyle = C.wire; g.lineWidth = Math.max(1, 1.1*(Math.min(W,H)/680));
+  boxes.forEach(c => { for(let i=0;i<8;i++) for(const d of [1,2,4]) if(!(i & d)){ g.beginPath();
+    g.moveTo(px(c[i]), py(c[i])); g.lineTo(px(c[i|d]), py(c[i|d])); g.stroke(); } });
 
   pts.sort((a,b) => a.z - b.z);
-  const setA = new Set(st.side_a);
+  const setA = new Set(st.side_a), two = st.side_a.length > 0, hue = sym => C.el[sym] || tint(sym);
   pts.forEach(p => {
-    const sym = st.symbols[p.i];
-    const depth = (p.z/Math.max(sz,0.5) + 1)/2;
-    const r = Math.max(5, 0.62*sc*(0.76 + 0.24*depth));
+    const depth = (p.z/Math.max(sz,0.5) + 1)/2, r = Math.max(n > 1 ? 2 : 5, 0.62*sc*(0.76 + 0.24*depth));
     g.globalAlpha = 0.45 + 0.55*depth;
     g.beginPath(); g.arc(px(p), py(p), r, 0, 6.2832);
-    g.fillStyle = C.el[sym] || C.fallback; g.fill();
-    g.lineWidth = Math.max(1.2, r*0.18);
-    g.strokeStyle = setA.has(p.i) ? C.sideA : C.sideB;
+    g.fillStyle = hue(st.symbols[p.i]); g.fill();
+    g.lineWidth = Math.max(1.2, r*(two ? .18 : .08));
+    g.strokeStyle = two ? (setA.has(p.i) ? C.sideA : C.sideB) : C.line;
     g.stroke();
   });
   g.globalAlpha = 1;
   const f = 12*W/Math.max(1, cv.clientWidth), top = W < 38*f ? 1.6*f : H-14;   // a narrow view has no room for one line
   g.font = `${f}px ui-monospace,monospace`;
   g.fillStyle = C.label; g.fillText(`${st.formula} \u00b7 ${st.n_atoms} atoms`, 14, H-14);
-  g.fillStyle = C.sideA; g.fillText("\u25cf side A", W-14.5*f, top);
-  g.fillStyle = C.sideB; g.fillText("\u25cf side B", W-7.2*f, top);
+  if(two){
+    g.fillStyle = C.sideA; g.fillText("\u25cf side A", W-14.5*f, top);
+    g.fillStyle = C.sideB; g.fillText("\u25cf side B", W-7.2*f, top);
+  }
+  const line = two && top < H/2 ? 3.4*f : 1.7*f; let x = 14;   // which colour is which element
+  [...new Set(st.symbols)].forEach(sym => { g.fillStyle = hue(sym); g.beginPath(); g.arc(x+f*.4, line-f*.34, f*.4, 0, 6.2832); g.fill();
+    g.fillStyle = C.label; g.fillText(sym, x+1.1*f, line); x += (1.9 + .62*sym.length)*f; });
 }
+function give(blob, name){ const a = el("a"), u = URL.createObjectURL(blob); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 20000); }
+/* The same view at a size fit for print. */
+function picture(cv, V, name){
+  const big = document.createElement("canvas"), k = 2400/cv.width; big.width = 2400; big.height = Math.round(cv.height*k);
+  Object.defineProperty(big, "clientWidth", {value:cv.clientWidth});
+  drawView(big, V, true); big.toBlob(b => give(b, `${name}-${V.st().formula}.png`), "image/png");
+}
+
+/* ---- playing a relaxation back ------------------------------------------ */
+let FILM = null, FILM_AT = 0;
+function stopFilm(){ FILM = null; clearInterval(FILM_AT); FILM_AT = 0; $("#f-film").style.display = "none"; $("#b-play").textContent = "Play"; }
+function showFrame(i){ FILM.at = i; $("#v-frame").value = i; $("#v-step").textContent = `step ${FILM.frames[i].step} of ${FILM.total-1}`; VIEW.draw(); }
+function playFilm(on){
+  clearInterval(FILM_AT); FILM_AT = 0; $("#b-play").textContent = on ? "Pause" : "Play"; if(!on) return;
+  if(FILM.at === FILM.frames.length-1) showFrame(0);
+  FILM_AT = setInterval(() => { if(FILM.at < FILM.frames.length-1) showFrame(FILM.at+1); else playFilm(false); }, Math.max(50, Math.min(160, 4000/FILM.frames.length)));
+}
+$("#b-play").addEventListener("click", () => FILM && playFilm(!FILM_AT));
+$("#v-frame").addEventListener("input", ev => { if(!FILM) return; playFilm(false); showFrame(+ev.target.value); });
+$("#b-film").addEventListener("click", e => guard(e.target, "#e-relax", async () => {
+  const r = await run("frames", {relaxation_id:$("#b-film").dataset.id}, "read the steps"), it = saved(r.relaxed_interface_id);
+  if(!it) throw new Error("The relaxed interface has been deleted");
+  if(!S.iface || S.iface.id !== it.id){ const m = saved($("#b-film").dataset.id); await putInterface(it); if(m) drawRelax(m.meta, m.id); }
+  stopFilm(); FILM = {...r, at:0}; $("#v-frame").max = r.frames.length-1; $("#f-film").style.display = "";
+  $("#p-view").scrollIntoView({block:"center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+  showFrame(0); if(!matchMedia("(prefers-reduced-motion: reduce)").matches) playFilm(true);
+}));
+
+/* ---- one window for any crystal, surface or interface ------------------- */
+let LOOKING = null;
+const lookBody = () => ({object_id:LOOKING.id, ...(LOOKING.index === undefined ? {} : {index:LOOKING.index})});
+async function facts(){
+  const at = LOOKING, frame = LOOKING.kind === "material" ? $("#x-frame").value : "source", d = await run("details", {...lookBody(), frame}, "describe");
+  if(at !== LOOKING) return;
+  const h = $("#x-facts"); h.innerHTML = ""; const t = table(["Property","Value","Unit"], d.rows.map(r => { const n = el("span",null,r.name); if(r.note) n.title = r.note; return [n, r.value, r.unit || ""]; }));
+  h.appendChild(t);
+}
+async function look(kind, id, name, index){
+  const st = await run("structure", {object_id:id, ...(index === undefined ? {} : {index})}, "read geometry");
+  LOOKING = {kind, id, index}; LOOK.struct = st; LOOK.rep = 1; $("#x-rep").value = "1"; faceView(LOOK);
+  $("#x-title").textContent = name; clean("#x-facts","#x-spr","#x-ok"); $("#x-err").textContent = "";
+  $("#x-framef").style.display = kind === "material" ? "" : "none"; $("#x-frame").value = "source";
+  $("#x-sp").style.display = kind === "material" ? "" : "none";
+  $("#x-view").setAttribute("aria-label", `${name}: ${st.formula}, ${st.n_atoms} atoms. Arrow keys rotate it, with Shift they move it, plus and minus zoom.`);
+  if(!$("#look").open) $("#look").showModal();
+  wireView($("#x-view"), LOOK, $("#x-bar"), kind); await facts();
+}
+$("#x-close").addEventListener("click", () => $("#look").close());
+$("#look").addEventListener("click", ev => { if(ev.target === ev.currentTarget){ const b = ev.currentTarget.getBoundingClientRect(); if(ev.clientX < b.left || ev.clientX > b.right || ev.clientY < b.top || ev.clientY > b.bottom) ev.currentTarget.close(); } });
+$("#look").addEventListener("close", () => { LOOKING = null; });
+$("#x-frame").addEventListener("change", () => guardQuiet("#x-err", facts));
+$("#x-export").addEventListener("click", e => guard(e.target, "#x-err", async () => {
+  clean("#x-ok"); const r = await run("export", {...lookBody(), format:$("#x-form").value, frame:LOOKING.kind === "material" ? $("#x-frame").value : "source"}, "export");
+  wrote("#x-ok", r, r.verified ? "Written and read back correctly. Download: " : "Written. Download: "); }));
+$("#x-sp").addEventListener("click", e => guard(e.target, "#x-err", async () => {
+  if(!S.pot) throw new Error("Register a potential first (stage 02)");
+  const r = await run("single_point", {material_id:LOOKING.id, potential_id:S.pot.id}, "energy and forces");
+  cells("#x-spr", [["Per atom eV", fmt(r.energy_per_atom_eV,6)], ["Largest force eV/Å", fmt(r.max_force_eV_per_A,5)], ["Pressure GPa", r.pressure_GPa === null ? "not given" : fmt(r.pressure_GPa,3)],
+    ["Stress xx yy zz GPa", r.stress_GPa ? r.stress_GPa.slice(0,3).map(x => fmt(x,2)).join(" ") : "not given"], ["Potential", r.calculator]], ["Energy of the stored cell (eV)", fmt(r.energy_eV,6)]); }));
+[["a","A"],["b","B"]].forEach(([k,s]) => {
+  $("#b-look-"+k).addEventListener("click", e => guard(e.target, "#e-mat", async () => { const m = S["mat"+s]; if(!m) throw new Error(`Load side ${s} first`); await look("material", m.id, m.meta.label); }));
+  $("#b-look-s"+k).addEventListener("click", e => guard(e.target, "#e-surf", async () => { const m = S["surf"+s], i = S["idx"+s]; await look("surfaces", m.id, `${m.meta.label}, termination ${i}`, i); })); });
+$("#b-look-i").addEventListener("click", e => guard(e.target, "#e-build", () => look("interface", S.iface.id, S.iface.meta.name || S.iface.meta.label)));
 
 
 /* ======================================================================
@@ -1448,6 +1663,94 @@ function hover(host, svg, W, pts, lines, mark){
   svg.addEventListener("focus", () => show(Math.max(0,at)));
   svg.addEventListener("keydown", ev => { const s = {ArrowRight:1,ArrowLeft:-1}[ev.key]; if(!s) return;
     ev.preventDefault(); show((at+s+pts.length)%pts.length); });
+}
+/* Axes for a plain chart: x and y ranges in, scales and an svg out. */
+function frame(x0, x1, y0, y1, xName, label, yName){
+  const W = Math.max(300, Math.min(960, $("#st-search .panel").clientWidth - 46 || 640)), H = 270, L = 62, R = 18, T = 14, B = 42;
+  const X = a => L+14+(x1 > x0 ? (a-x0)/(x1-x0) : .5)*(W-L-R-28), Y = v => T+(y1-v)/(y1-y0 || 1)*(H-T-B);
+  const svg = sv("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":label}), [ticks,dec] = niceTicks(y0,y1,4);
+  ticks.forEach(t => { svg.appendChild(sv("line",{class:"gridl",x1:L,x2:W-R,y1:Y(t),y2:Y(t)})); svg.appendChild(sv("text",{x:L-8,y:Y(t)+4,"text-anchor":"end"},t.toFixed(dec))); });
+  if(x1 > x0){ const [xt,xd] = niceTicks(x0,x1,5); xt.forEach(t => svg.appendChild(sv("text",{x:X(t),y:H-B+18,"text-anchor":"middle"},t.toFixed(xd)))); }
+  else svg.appendChild(sv("text",{x:X(x0),y:H-B+18,"text-anchor":"middle"},x0));
+  svg.appendChild(sv("text",{x:(L+W-R)/2,y:H-6,"text-anchor":"middle"},xName));
+  return {svg, X, Y, W, H, T, B, put:host => { host.appendChild(el("p","hint",yName)); host.appendChild(svg); }};
+}
+/* A chart takes its look from the page. To stand alone it needs the colours
+   written into it, as plain rgb, with its title and unit inside the picture. */
+let RGB = null;
+const rgb = v => { if(!RGB){ const c = document.createElement("canvas"); c.width = c.height = 1; RGB = c.getContext("2d", {willReadFrequently:true}); }
+  RGB.clearRect(0,0,1,1); RGB.fillStyle = "#000"; RGB.fillStyle = v; RGB.fillRect(0,0,1,1); const d = RGB.getImageData(0,0,1,1).data; return [`rgb(${d[0]},${d[1]},${d[2]})`, d[3]/255]; };
+function alone(host, svg){
+  const [, , W, H] = svg.getAttribute("viewBox").split(" ").map(Number), up = 46, out = svg.cloneNode(true);
+  const from = [svg, ...svg.querySelectorAll("*")], to = [out, ...out.querySelectorAll("*")];
+  from.forEach((n,i) => { const c = getComputedStyle(n), t = to[i];
+    ["class","style","tabindex"].forEach(a => t.removeAttribute(a)); if(!i) return;
+    for(const k of ["fill","stroke"]){ if(c[k] === "none"){ t.setAttribute(k,"none"); continue; } const [v,a] = rgb(c[k]); t.setAttribute(k,v); if(a < 1) t.setAttribute(k+"-opacity",a.toFixed(3)); }
+    if(c.stroke !== "none") t.setAttribute("stroke-width", parseFloat(c.strokeWidth));
+    if(n.tagName === "text"){ t.setAttribute("font-family","Helvetica, Arial, sans-serif"); t.setAttribute("font-size", parseFloat(c.fontSize)); t.setAttribute("font-weight", c.fontWeight); if(c.paintOrder.startsWith("stroke")) t.setAttribute("paint-order","stroke"); } });
+  const cs = getComputedStyle(document.documentElement), col = v => rgb(cs.getPropertyValue(v).trim())[0], put = (t,a,x) => out.insertBefore(sv(t,a,x), out.firstChild);
+  const unit = [...host.querySelectorAll(":scope > p.hint")].find(p => p.nextElementSibling === svg), title = host.querySelector(".chart-t");
+  if(unit) put("text",{x:14,y:-6,"font-family":"Helvetica, Arial, sans-serif","font-size":11,fill:col("--muted")},unit.textContent);
+  if(title) put("text",{x:14,y:-26,"font-family":"Helvetica, Arial, sans-serif","font-size":13,"font-weight":600,fill:col("--text")},title.textContent);
+  put("rect",{x:0,y:-up,width:W,height:H+up,fill:col("--panel")});
+  out.setAttribute("viewBox",`0 ${-up} ${W} ${H+up}`); out.setAttribute("width",W); out.setAttribute("height",H+up); out.setAttribute("xmlns",NS);
+  return {text:new XMLSerializer().serializeToString(out), W, H:H+up};
+}
+const csv = ([heads, rows]) => "\ufeff" + [heads, ...rows].map(r => r.map(v => { const t = v === null || v === undefined ? "" : String(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g,'""')}"` : t; }).join(",")).join("\r\n") + "\r\n";
+function saveBar(host, svg, name, data){
+  const d = el("div","save"), b = (t, fn) => { const x = el("button","link",t); x.type = "button"; x.setAttribute("aria-label",`Save as ${t}: ${name.replace(/-/g," ")}`); x.addEventListener("click", fn); d.appendChild(x); };
+  d.appendChild(el("span",null,"Save as"));
+  if(svg){
+    b("SVG", () => give(new Blob([alone(host, svg).text],{type:"image/svg+xml"}), name+".svg"));
+    b("PNG", () => { const a = alone(host, svg), im = new Image(); im.onload = () => { const c = document.createElement("canvas"); c.width = a.W*3; c.height = a.H*3;
+      c.getContext("2d").drawImage(im,0,0,c.width,c.height); c.toBlob(x => give(x, name+".png"), "image/png"); };
+      im.src = "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(a.text); });
+  }
+  b("CSV", () => give(new Blob([csv(data)],{type:"text/csv"}), name+".csv"));
+  host.appendChild(d);
+}
+/* Energy and force along an optimisation, one above the other: two units, two charts. */
+function drawHistory(host, h, name, title){
+  if(!h || h.length < 2) return;
+  const part = (k, t, unit, note) => {
+    const good = h.filter(p => p[k] !== null); if(good.length < 2) return;
+    const box = el("div","chart"), ys = good.map(p => p[k]); let lo = Math.min(...ys), hi = Math.max(...ys); const pad = (hi-lo)*.08 || Math.abs(hi)*.01 || 1e-3;
+    lo = k === 2 ? 0 : lo-pad; hi += pad; host.appendChild(box);
+    box.appendChild(el("p","chart-t",t)); if(note) box.appendChild(el("p","chart-s",note));
+    const f = frame(good[0][0], good[good.length-1][0], lo, hi, "step", t, unit), pts = good.map(p => ({s:p[0], v:p[k], px:f.X(p[0]), py:f.Y(p[k])}));
+    const cross = sv("line",{class:"cross",y1:f.T,y2:f.H-f.B,visibility:"hidden"}); f.svg.appendChild(cross);
+    f.svg.appendChild(sv("path",{class:"ln",d:"M"+pts.map(p => `${p.px} ${p.py}`).join("L")}));
+    if(pts.length <= 40) pts.forEach(p => f.svg.appendChild(sv("circle",{class:"pt",cx:p.px,cy:p.py,r:4})));
+    f.put(box); hover(box, f.svg, f.W, pts, p => [fmt(p.v,5)+" "+unit, "step "+p.s],
+      p => { cross.setAttribute("visibility", p ? "visible" : "hidden"); if(p){ cross.setAttribute("x1",p.px); cross.setAttribute("x2",p.px); } });
+    saveBar(box, f.svg, `${name}-${k === 1 ? "energy" : "force"}`, [["Step","Energy (eV)","Largest force (eV/Å)"], h]);
+  };
+  part(1, `${title}: total energy`, "eV"); part(2, `${title}: largest force`, "eV/Å");
+}
+function drawOpt(out){ const h = $("#c-opt"); h.innerHTML = ""; const d = el("details","data"); d.appendChild(el("summary",null,"Show how it converged")); h.appendChild(d);
+  let drawn = false; d.addEventListener("toggle", () => { if(!d.open || drawn) return; drawn = true; out.forEach(([side,r]) => drawHistory(d, r.history, `bulk-${side}`, `Side ${side}`)); });
+  if(!out.some(([,r]) => r.history && r.history.length > 1)) h.innerHTML = ""; }
+/* One value per row, as dots on a shared scale. */
+function drawDots(host, rows, title, note, name, data){
+  host.innerHTML = ""; const good = rows.filter(r => r.v !== null && r.v !== undefined); if(good.length < 2) return;
+  host.appendChild(el("p","chart-t",title)); if(note) host.appendChild(el("p","chart-s",note));
+  const W = Math.max(300, Math.min(960, host.clientWidth || 640)), L = Math.min(W*.42, 14 + 6.4*Math.max(...good.map(r => Math.min(46, r.name.length)))), h = 30, H = good.length*h + 46;
+  let lo = Math.min(...good.map(r => r.v)), hi = Math.max(...good.map(r => r.v)); const pad = (hi-lo)*.12 || Math.abs(hi)*.05 || .1; lo -= pad; hi += pad;
+  const X = v => L+10+(v-lo)/(hi-lo)*(W-L-76), svg = sv("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":title}), room = Math.floor((L-10)/6.2);
+  const [ticks,dec] = niceTicks(lo,hi,4); ticks.forEach(t => { svg.appendChild(sv("line",{class:"gridl",x1:X(t),x2:X(t),y1:4,y2:H-40})); svg.appendChild(sv("text",{x:X(t),y:H-24,"text-anchor":"middle"},t.toFixed(dec))); });
+  svg.appendChild(sv("text",{x:(L+W)/2,y:H-6,"text-anchor":"middle"},"J/m²"));
+  const pts = good.map((r,i) => ({...r, px:X(r.v), py:i*h+18}));
+  pts.forEach(p => { svg.appendChild(sv("text",{x:L-4,y:p.py+4,"text-anchor":"end"}, p.name.length > room ? p.name.slice(0,Math.max(3,room-1))+"…" : p.name));
+    svg.appendChild(sv("circle",{class:"pt"+(p.off ? " off" : ""),cx:p.px,cy:p.py,r:6})); svg.appendChild(sv("text",{x:p.px+12,y:p.py+4},fmt(p.v,3))); });
+  const ring = sv("circle",{class:"best",r:10,visibility:"hidden"}); svg.appendChild(ring); host.appendChild(svg);
+  hover(host, svg, W, pts, p => [fmt(p.v,4)+" J/m²", p.name, p.more || ""].filter(Boolean), p => { ring.setAttribute("visibility", p ? "visible" : "hidden"); if(p){ ring.setAttribute("cx",p.px); ring.setAttribute("cy",p.py); } });
+  saveBar(host, svg, name, data);
+}
+/* One of CALM's own figures, as it draws it. */
+function figure(host, r, alt){
+  const url = URL.createObjectURL(new Blob([r.svg],{type:"image/svg+xml"})), f = el("div","fig"), im = el("img");
+  im.src = url; im.alt = alt; f.appendChild(im); host.appendChild(f);
+  const a = el("a","hint","Download SVG"); a.href = url; a.download = r.name; host.appendChild(a);
 }
 const meV = v => (1000*v).toFixed(2)+" meV/Å²";
 /* Sliding moves both contacts of the cell, and CALM gives the energy over the cell
@@ -1482,6 +1785,7 @@ function drawRegistry(r){
     good.map(p => [fmt(wrap1(p.x),4), fmt(wrap1(p.y),4), (500*(p.value-lo)).toFixed(3), fmt(p.value,6)])));
   hover(host, svg, W, pts, p => [each(p.value-lo)+" above best", `shift ${wrap1(p.x).toFixed(3)}, ${wrap1(p.y).toFixed(3)}`],
     p => { if(!p){ ring.setAttribute("visibility","hidden"); return; } ring.setAttribute("cx",p.px); ring.setAttribute("cy",p.py); ring.setAttribute("visibility","visible"); });
+  saveBar(host, svg, "registry", [["Shift u","Shift v","Energy per cell area (eV/Å²)"], good.map(p => [wrap1(p.x), wrap1(p.y), p.value])]);
 }
 function niceTicks(lo, hi, n){ const raw = (hi-lo)/n || 1e-6, m = 10**Math.floor(Math.log10(raw)), s = [1,2,5,10].find(q => q*m >= raw)*m;
   const out = []; for(let t = Math.ceil(lo/s)*s; t <= hi+s*1e-9; t += s) out.push(t); return [out, Math.max(0,-Math.floor(Math.log10(s)))]; }
@@ -1489,14 +1793,14 @@ function drawPartition(r){
   const host = $("#c-part"); host.innerHTML = "";
   const good = r.points.filter(p => p.value !== null);
   if(!good.length || !r.best){ host.appendChild(el("p","hint","No alpha could be evaluated: "+(r.points[0]?.failure || r.status))); return; }
-  const edge = r.best.alpha === 0 || r.best.alpha === 1;
-  host.appendChild(el("p","chart-t",`Interface excess energy is lowest at alpha ${r.best.alpha}`));
-  host.appendChild(el("p","chart-s",`Per interface, against bulks strained the same way, with ${r.calculator}.`+
+  const edge = r.best.alpha === 0 || r.best.alpha === 1, [what, unit] = {total_energy_eV:["Total energy","eV"], potential_energy_density_eV_per_A2:["Total energy per area","eV/Å²"]}[r.metric] || ["Interface excess energy","eV/Å²"];
+  host.appendChild(el("p","chart-t",`${what} is lowest at alpha ${r.best.alpha}`));
+  host.appendChild(el("p","chart-s",(what.startsWith("Interface") ? `Per interface, against bulks strained the same way, with ${r.calculator}.` : `Of the whole cell, with ${r.calculator}. It includes the strain energy of both slabs.`)+
     (edge ? ` The lowest point is at the end of the range: only side ${r.best.alpha === 0 ? "B" : "A"} is strained.` : "")));
   const W = Math.max(300, Math.min(960, host.clientWidth || 640)), H = 270, L = 62, R = 18, T = 14, B = 42, e = good.map(p => p.value);
   let lo = Math.min(...e), hi = Math.max(...e); const pad = (hi-lo)*.15 || Math.abs(hi)*.01 || 1e-3; lo -= pad; hi += pad;
   const X = a => L+14+a*(W-L-R-14), Y = v => T+(hi-v)/(hi-lo)*(H-T-B);
-  const svg = sv("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":"Interface excess energy against alpha"});
+  const svg = sv("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":what+" against alpha"});
   const [ticks,dec] = niceTicks(lo,hi,4);
   ticks.forEach(t => { svg.appendChild(sv("line",{class:"gridl",x1:L,x2:W-R,y1:Y(t),y2:Y(t)})); svg.appendChild(sv("text",{x:L-8,y:Y(t)+4,"text-anchor":"end"},t.toFixed(dec))); });
   [0,.25,.5,.75,1].forEach(a => svg.appendChild(sv("text",{x:X(a),y:H-B+18,"text-anchor":"middle"},a)));
@@ -1506,10 +1810,11 @@ function drawPartition(r){
   svg.appendChild(sv("path",{class:"ln",d:"M"+pts.map(p=>`${p.px} ${p.py}`).join("L")}));
   pts.forEach(p => svg.appendChild(sv("circle",{class:"pt",cx:p.px,cy:p.py,r:5})));
   svg.appendChild(sv("circle",{class:"best",cx:X(r.best.alpha),cy:Y(r.best.value),r:10}));
-  host.appendChild(el("p","hint","eV/Å²")); host.appendChild(svg);
-  host.appendChild(dataTable(["Alpha","Excess (eV/Å²)","Status"], r.points.map(p => [p.alpha, fmt(p.value,6), p.failure || p.status])));
-  hover(host, svg, W, pts, p => [fmt(p.value,5)+" eV/Å²", "alpha "+p.alpha],
+  host.appendChild(el("p","hint",unit)); host.appendChild(svg);
+  host.appendChild(dataTable(["Alpha",`${what} (${unit})`,"Status"], r.points.map(p => [p.alpha, fmt(p.value,6), p.failure || p.status])));
+  hover(host, svg, W, pts, p => [fmt(p.value,5)+" "+unit, "alpha "+p.alpha],
     p => { if(!p){ cross.setAttribute("visibility","hidden"); return; } cross.setAttribute("x1",p.px); cross.setAttribute("x2",p.px); cross.setAttribute("visibility","visible"); });
+  saveBar(host, svg, "strain-sharing", [["Alpha",`${what} (${unit})`,"Status"], r.points.map(p => [p.alpha, p.value, p.failure || p.status])]);
 }
 
 function drawGap(r){
@@ -1539,6 +1844,7 @@ function drawGap(r){
     r.rows.map(p => [p.gap, p.periodic_gap, fmt(p.value,6), fmt(p.energy_eV,6), p.shortest == null ? "—" : Math.round(100*p.shortest)+" %", why(p)])));
   hover(host, svg, W, pts, p => [fmt(p.value,5)+" eV/Å²", `gap ${p.gap} Å`, why(p)],
     p => { if(!p){ cross.setAttribute("visibility","hidden"); return; } cross.setAttribute("x1",p.px); cross.setAttribute("x2",p.px); cross.setAttribute("visibility","visible"); });
+  saveBar(host, svg, "gap-scan", [["Gap (Å)","Second gap (Å)","Above lowest (eV/Å² per contact)","Total energy (eV)","Check"], r.rows.map(p => [p.gap, p.periodic_gap, p.value, p.energy_eV, why(p)])]);
 }
 
 /* ======================================================================
@@ -1551,7 +1857,7 @@ function needRun(){
 }
 $("#b-gapscan").addEventListener("click", e => guard(e.target, "#e-gap", async () => {
   const r = await run("gapscan", {...needRun(), ...gapBody()}, "gap scan");
-  clean("#r-energy","#c-cmp","#c-reg","#c-part","#r-relax"); drawGap(r);
+  clean("#r-energy","#c-cmp","#c-cmpc","#c-reg","#c-part","#r-relax"); drawGap(r);
   if(r.relaxed_interface_id) await setInterface({id:r.relaxed_interface_id, meta:r.relaxed_meta});
   else if(r.interface) await setInterface(r.interface); else await refreshWorkspace();
 }));
@@ -1559,21 +1865,23 @@ const gapBody = () => ({gaps:$("#z-gaps").value, periodic_gap:opt("#z-pgap"), re
   fmax:num("#x-fmax"), steps:num("#x-steps")});
 $("#b-reg").addEventListener("click", e => guard(e.target, "#e-reg", async () => {
   const r = await run("registry", {...needRun(), translation_step:opt("#g-step"), steps:num("#g-steps"), seed:$("#g-seed").value}, "registry search");
-  clean("#r-energy","#c-cmp"); drawRegistry(r); if(r.interface) await setInterface(r.interface);
+  clean("#r-energy","#c-cmp","#c-cmpc"); drawRegistry(r); if(r.interface) await setInterface(r.interface);
 }));
 $("#b-part-scan").addEventListener("click", e => guard(e.target, "#e-part", async () => {
-  const r = await run("partition", {...needRun(), points:num("#a-points")}, "strain partition");
-  clean("#r-energy","#c-cmp"); drawPartition(r); if(r.interface) await setInterface(r.interface);
+  const r = await run("partition", {...needRun(), points:num("#a-points"), metric:$("#a-metric").value}, "strain partition");
+  clean("#r-energy","#c-cmp","#c-cmpc"); drawPartition(r); if(r.interface) await setInterface(r.interface);
 }));
-function drawRelax(r){
+function drawRelax(r, id = r.id){
   $("#r-relax").dataset.ok = r.converged ? "1" : "";
   cells("#r-relax", [["Converged", r.converged ? "yes" : "no"], ["Steps", r.n_steps ?? "—"],
     ["Final energy eV", fmt(r.final_energy_eV,6)], ["Max force eV/Å", fmt(r.max_force_eV_per_A,5)],
     ["Termination", r.termination_reason || r.status || "—"], ["Elapsed", r.elapsed.toFixed(2)+" s"]]);
+  const h = $("#c-relax"); h.innerHTML = ""; drawHistory(h, r.history, "relaxation", "Relaxation");
+  $("#b-film").dataset.id = id || ""; $("#f-play").style.display = r.film && id ? "" : "none";
 }
 $("#b-relax").addEventListener("click", e => guard(e.target, "#e-relax", async () => {
-  const r = await run("relax", {...needRun(), fmax:num("#x-fmax"), steps:num("#x-steps"), relax_cell:$("#x-cell").checked}, "relaxation");
-  clean("#r-energy","#c-cmp"); drawRelax(r);
+  const r = await run("relax", {...needRun(), fmax:num("#x-fmax"), steps:num("#x-steps"), relax_cell:$("#x-cell").checked, keep_frames:$("#x-film").checked}, "relaxation");
+  clean("#r-energy","#c-cmp","#c-cmpc"); drawRelax(r);
   if(r.relaxed_interface_id) await setInterface({id:r.relaxed_interface_id, meta:r.relaxed_meta});
 }));
 
@@ -1606,7 +1914,27 @@ function drawCompare(m){
   const host = $("#c-cmp"); host.innerHTML = "";
   host.appendChild(table(["Potential","eV/Å²","J/m²","Time","Problem"], m.rows.map(r =>
     [r.potential, fmt(r.value_eV_per_A2,6), fmt(r.value_J_per_m2,4), r.elapsed == null ? "—" : r.elapsed.toFixed(1)+" s", r.error || ""])));
+  drawDots($("#c-cmpc"), m.rows.map(r => ({name:r.potential, v:r.value_J_per_m2})), "The same interface with each potential", "", "potentials",
+    [["Potential","eV/Å²","J/m²","Problem"], m.rows.map(r => [r.potential, r.value_eV_per_A2, r.value_J_per_m2, r.error])]);
 }
+const batchNote = r => r.error || (r.contacts_ok === false ? "atoms too close" : "");
+function drawBatch(m){
+  const host = $("#t-batch"); host.innerHTML = "";
+  drawDots($("#c-batch"), m.rows.map(r => ({name:`rank ${r.rank}`, v:r.value_J_per_m2, off:r.contacts_ok === false, more:`${r.n_atoms} atoms, strain ${fmt(100*r.strain,2)} %`+(r.contacts_ok === false ? ", atoms too close" : "")})),
+    "Interfacial energy of each candidate", `${(m.formula || "").replace(/_/g," ")}, ${m.relaxed ? "relaxed" : "as built"}, with ${m.calculator}.`+(m.rows.some(r => r.contacts_ok === false) ? " Hollow points have crowded atoms." : ""), "candidate-energies",
+    [["Rank","Atoms","Strain","eV/Å²","J/m²","Note"], m.rows.map(r => [r.rank, r.n_atoms, r.strain, r.value_eV_per_A2, r.value_J_per_m2, batchNote(r)])]);
+  host.appendChild(table(["Rank","Atoms","Strain","eV/Å²","J/m²","Note"], m.rows.map(r => [r.rank, r.n_atoms, fmt(r.strain,5), fmt(r.value_eV_per_A2,6), fmt(r.value_J_per_m2,4), batchNote(r)]),
+    {pick:i => guardQuiet("#e-batch", async () => { const it = saved(m.rows[i].interface_id); if(!it) throw new Error("That interface was not made, or has been deleted"); await putInterface(it); remember(); })}));
+}
+$("#b-batch").addEventListener("click", e => guard(e.target, "#e-batch", async () => {
+  if(!S.search) throw new Error("Run a search first (stage 04)"); if(!S.pot) throw new Error("Register a potential first (stage 02)");
+  const rows = S.search.meta.rows, want = $("#y-ranks").value.split(/[\s,;]+/).filter(Boolean), at = want.map(w => rows.findIndex(r => String(r.rank) === w));
+  if(!want.length || at.includes(-1)) throw new Error(want.length ? `This search has no rank ${want[at.indexOf(-1)]}` : "Give the ranks to run, such as 0 1 2");
+  const r = await run("batch", {search_id:S.search.id, potential_id:S.pot.id, indices:at, build:buildBody(), relax:$("#y-relax").checked,
+    relaxation:{fmax:num("#x-fmax"), steps:num("#x-steps"), relax_cell:$("#x-cell").checked}, energy:{formula:$("#e-formula").value, n_interfaces:num("#e-nint"),
+    reference_vacuum:opt("#e-vac"), surface_fmax:opt("#e-fmax"), surface_steps:opt("#e-steps")}}, "several candidates");
+  await refreshWorkspace(); drawBatch(r.meta);
+}));
 $("#b-cmp").addEventListener("click", e => guard(e.target, "#e-cmp", async () => {
   if(!S.iface) throw new Error("Build an interface first (stage 05)");
   const ids = [...document.querySelectorAll("#cmp-list input:checked")].map(i => i.value);
@@ -1623,7 +1951,7 @@ let GPU_TIMER = null, RUNS = [];
 const two = (a,b) => { const d = el("div"); d.append(a); if(b) d.appendChild(el("small",null,b)); return d; };
 const bad = (r,k) => !!(r.contacts && r.contacts[k] && !r.contacts[k].ok);
 const oddRun = r => r.finished_chain && (bad(r,"final") ? "check structure" : bad(r,"start") ? "check start" : "");
-const setupText = s => s ? `terminations ${s.index_a} / ${s.index_b}, ${s.gaps ? "gap scan" : `gap ${fmt(s.gap,1)}${s.periodic_gap ? " / "+fmt(s.periodic_gap,1) : ""} Å`}${+s.shift_a || +s.shift_b ? `, shift ${s.shift_a||0} ${s.shift_b||0}` : ""}${s.thickness ? `, ${s.thickness} Å thick` : ""}, (${s.miller_a}) / (${s.miller_b})` : "";
+const setupText = s => s ? `${s.candidate ? `rank ${s.candidate}, ` : ""}terminations ${s.index_a} / ${s.index_b}, ${s.gaps ? "gap scan" : `gap ${fmt(s.gap,1)}${s.periodic_gap ? " / "+fmt(s.periodic_gap,1) : ""} Å`}${+s.shift_a || +s.shift_b ? `, shift ${s.shift_a||0} ${s.shift_b||0}` : ""}${s.thickness ? `, ${s.thickness} Å thick` : ""}, (${s.miller_a}) / (${s.miller_b})` : "";
 const STATE = {SUBMITTING:"submitting", DEPEND:"waiting", PRIORITY:"waiting", SCHED:"waiting", RUN:"running", CLEANUP:"finishing",
   COMPLETED:"done", FAILED:"failed", CANCELED:"cancelled", TIMEOUT:"out of time", LOST:"lost by the scheduler", "NOT SUBMITTED":"not submitted"};
 const when = r => new Date(1000*r.submitted).toLocaleString([], {month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"});
@@ -1697,7 +2025,8 @@ $("#b-gpu").addEventListener("click", e => guard(e.target, "#e-gpu", async () =>
     reference_vacuum:opt("#e-vac"), surface_fmax:opt("#e-fmax"), surface_steps:opt("#e-steps"), material_a:S.matA.id, material_b:S.matB.id,
     bulk_fmax:num("#o-fmax"), bulk_steps:num("#o-steps"), miller_a:v("#s-miller-a"), miller_b:v("#s-miller-b"),
     layers:num("#s-layers"), vacuum:num("#s-vacuum"), index_a:S.idxA, index_b:S.idxB, ...searchBody(), ...buildBody(),
-    partition:$("#u-part").checked, points:num("#a-points"), registry:$("#u-reg").checked, registry_steps:num("#g-steps"), seed:v("#g-seed"),
+    partition:$("#u-part").checked, points:num("#a-points"), metric:$("#a-metric").value, candidate:num("#u-cand"),
+    cut_a:S.env.features?.cut ? opt("#s-cut-a") : null, cut_b:S.env.features?.cut ? opt("#s-cut-b") : null, registry:$("#u-reg").checked, registry_steps:num("#g-steps"), seed:v("#g-seed"),
     relax:$("#u-relax").checked, fmax:num("#x-fmax"), relax_steps:num("#x-steps"), relax_cell:$("#x-cell").checked,
     formula:v("#e-formula"), n_interfaces:num("#e-nint")}, "submit GPU run");
   $("#k-gpu").textContent = `Submitted as Flux job ${r.job}.`; await refreshGpu();
@@ -1706,22 +2035,22 @@ async function openRun(r){
   const out = await run("gpu_collect", {run:r.run}, "bring in results"), id = out.ids;
   showWorkspace(out.state);
   const it = k => { const i = ITEMS.find(x => x.id === id[k]); return i ? {id:i.id, meta:i.meta} : null; };
-  invalidate("surf"); clean("#r-opt");
+  invalidate("surf"); clean("#r-opt","#c-opt");
   if(r.setup){ // show the settings this run used, so the stages describe it
     const u = r.setup; S.idxA = u.index_a; S.idxB = u.index_b;
     [["#s-miller-a",u.miller_a],["#s-miller-b",u.miller_b],["#s-layers",u.layers],["#b-gap",u.gap],["#s-thick",u.thickness],["#b-pgap",u.periodic_gap],
-      ["#b-sa",u.shift_a],["#b-sb",u.shift_b]].forEach(([i,v]) => { $(i).value = v ?? ""; });
+      ["#b-sa",u.shift_a],["#b-sb",u.shift_b],["#s-cut-a",u.cut_a],["#s-cut-b",u.cut_b]].forEach(([i,v]) => { $(i).value = v ?? ""; });
   }
   ["A","B"].forEach(s => { const k = s.toLowerCase(); S["mat"+s] = it(`opt_${k}.material`) || S["mat"+s]; S["surf"+s] = it("surf_"+k); drawSurface(s); });
   drawMaterials();
   if(it("pot")){ S.pot = it("pot"); drawPotential(); }
-  if(it("search")){ S.search = it("search"); drawSearch(); }
+  if(it("search")){ S.search = it("search"); S.cand = (r.setup && r.setup.candidate) || 0; drawSearch(); }
   const last = it("relax.interface") || it("registry.interface") || it("gapscan.interface") || it("partition.interface") || it("build");
   if(last) await setInterface(last);
   if(it("partition")) drawPartition(it("partition").meta);
   if(it("gapscan")) drawGap(it("gapscan").meta);
   if(it("registry")) drawRegistry(it("registry").meta);
-  if(it("relax")) drawRelax(it("relax").meta);
+  if(it("relax")) drawRelax(it("relax").meta, it("relax").id);
   const e = it("final") || it("as_built"); if(e) drawAdhesion(e.meta);
   remember();
   $("#k-gpu").textContent = `${r.name} is now loaded in stages 01 to 07.`;
@@ -1730,7 +2059,7 @@ async function openRun(r){
 /* ======================================================================
    stage 9 — workspace: what is saved, and putting it back
    ====================================================================== */
-const KINDS = {material:"Material", bulkopt:"Bulk optimisation", surfaces:"Surfaces", sweep:"Orientation sweep", search:"Search",
+const KINDS = {batch:"Several candidates", material:"Material", bulkopt:"Bulk optimisation", surfaces:"Surfaces", sweep:"Orientation sweep", search:"Search",
   interface:"Interface", potential:"Potential", energy:"Energy", adhesion:"Interfacial energy", relaxation:"Relaxation",
   registry:"Registry search", partition:"Strain partition", compare:"Comparison", gapscan:"Gap scan"};
 const headline = i => { const m = i.meta;
@@ -1740,6 +2069,7 @@ const headline = i => { const m = i.meta;
   if(i.kind === "bulkopt") return m.converged ? `a = ${fmt(m.cell_after?.[0],4)} Å${m.n_steps === 0 ? ", unchanged (0 steps)" : ""}` : "not converged";
   if(i.kind === "registry" || i.kind === "partition") return m.best ? fmt(m.best.value,6)+" eV/Å²" : m.status;
   if(i.kind === "gapscan") return m.best ? `lowest at ${m.best.gap} Å` : "no usable gap";
+  if(i.kind === "batch"){ const v = m.rows.filter(r => r.value_J_per_m2 !== null).map(r => r.value_J_per_m2); return v.length ? `${fmt(Math.min(...v),3)} to ${fmt(Math.max(...v),3)} J/m²` : "no energy"; }
   if(i.kind === "search") return `${m.rows.length} candidates`;
   if(i.kind === "interface") return `${m.formula}, ${m.n_atoms} atoms`;
   if(i.kind === "material") return `${m.formula}, ${m.n_atoms} atoms`;
@@ -1762,7 +2092,7 @@ function mixNote(){
 }
 /* The settings that define a contact. Kept with the choices above, so a reload
    cannot pair one run's terminations with the default gap. */
-const FIELDS = ["#s-miller-a","#s-miller-b","#s-layers","#b-gap","#s-thick","#b-pgap","#b-sa","#b-sb"];
+const FIELDS = ["#s-miller-a","#s-miller-b","#s-layers","#b-gap","#s-thick","#b-pgap","#b-sa","#b-sb","#s-cut-a","#s-cut-b"];
 FIELDS.forEach(i => $(i).addEventListener("change", () => remember()));
 function remember(){
   mixNote();
@@ -1776,9 +2106,9 @@ const OPENED = new Set();
 function itemTable(rows){
   const t = table(["Made","What","Name","Result","Potential","Saved"], rows.map(i => [
     new Date(1000*i.created).toLocaleString([], {month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}),
-    KINDS[i.kind]||i.kind, i.meta.label, headline(i), i.meta.calculator||"—",
+    KINDS[i.kind]||i.kind, i.meta.name ? two(i.meta.name, i.meta.label) : i.meta.label, headline(i), i.meta.calculator||"—",
     i.storage === "none" ? (() => { const t = tag("numbers only"); t.title = i.note || "CALM has no stored form for this"; return t; })() : tag("yes","good")]),
-    {sel:PICKED ? rows.findIndex(i => i.id === PICKED.id) : -1, pick:n => { PICKED = rows[n];
+    {sel:PICKED ? rows.findIndex(i => i.id === PICKED.id) : -1, pick:n => { PICKED = rows[n]; figKinds();
       document.querySelectorAll("#t-ws .tablewrap").forEach(o => { if(o !== t) o.querySelectorAll("tr.sel").forEach(x => { x.classList.remove("sel"); x.removeAttribute("aria-current"); }); });
       guardQuiet("#e-ws", () => useItem(rows[n])); }});
   return t;
@@ -1814,6 +2144,24 @@ function showWorkspace(st){
     const l = el("label","check"), c = el("input"); c.type = "checkbox"; c.value = i.id; c.checked = was.has(i.id);
     l.appendChild(c); l.appendChild(el("span",null,i.meta.label)); box.appendChild(l); });
   if(!box.children.length) box.appendChild(el("p","hint","No potential registered yet."));
+  const pool = $("#pool-list"), had = new Set([...pool.querySelectorAll("input:checked")].map(i => i.value)); pool.innerHTML = "";
+  ITEMS.filter(i => i.kind === "search" && i.storage === "calm").slice(-20).reverse().forEach(i => {
+    const l = el("label","check"), c = el("input"); c.type = "checkbox"; c.value = i.id; c.checked = had.has(i.id);
+    l.appendChild(c); l.appendChild(el("span",null,`${i.meta.name || i.meta.label}, ${i.meta.rows.length} candidates, ${new Date(1000*i.created).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}`)); pool.appendChild(l); });
+  if(pool.children.length < 2) pool.appendChild(el("p","hint","This needs two or more saved searches."));
+  figKinds();
+}
+/* CALM draws several figures of most items. Offer the ones that fit the chosen row. */
+const CURVE = [["convergence","largest force by step"],["convergence|y=energy_eV","energy by step"]], ENERGIES = [["energies|x=strain","all such energies by strain"],["energies|x=area_A2","all such energies by area"],
+  ["energies|x=thickness_A","all such energies by thickness"],["energies|x=system","all such energies by material"]];
+const FIGURES = {search:[["pareto","Pareto front"],["tradeoff","size and strain"],["strain","strain distribution"],["mismatch","mismatch distribution"],["orientations","orientations"],["terminations","terminations"],["systems","material systems"]],
+  registry:[["registry","shifts tried"],["registry_history","energy by step"]], partition:[["partition","energy against alpha"]], interface:[["structure","atoms from the side"]], material:[["structure","atoms from the side"]],
+  surfaces:[["terminations","thickness of each termination"]], sweep:[["","all pairs together"]], relaxation:CURVE, bulkopt:CURVE, energy:ENERGIES, adhesion:ENERGIES};
+function figKinds(){
+  const s = $("#f-kind"), was = s.dataset.of; if(was === (PICKED ? PICKED.id : "")) return; s.dataset.of = PICKED ? PICKED.id : ""; s.innerHTML = "";
+  const l = PICKED ? [...(PICKED.meta.own ? [] : FIGURES[PICKED.kind] || []), ...(PICKED.storage === "calm" ? [["provenance","what it was made from"]] : [])] : [];
+  l.forEach(([v,t]) => s.appendChild(new Option(t,v))); s.disabled = !l.length;
+  if(!l.length) s.appendChild(new Option(PICKED ? "none for this row" : "choose a row first"));
 }
 async function refreshWorkspace(){
   const at = WS, st = await getJSON("/api/state");
@@ -1826,7 +2174,7 @@ async function refreshWorkspace(){
    those stages are then left empty. */
 const saved = id => ITEMS.find(i => i.id === id), held = i => i ? {id:i.id, meta:i.meta} : null;
 function putSearch(it, cand = 0){
-  const m = it ? it.meta : {}; invalidate("surf"); clean("#r-opt");
+  const m = it ? it.meta : {}; invalidate("surf"); clean("#r-opt","#c-opt");
   S.matA = held(saved(m.material_a)); S.matB = held(saved(m.material_b));
   S.surfA = held(saved(m.surfaces_a)); S.surfB = held(saved(m.surfaces_b)); S.idxA = m.index_a||0; S.idxB = m.index_b||0;
   drawMaterials(); drawSurface("A"); drawSurface("B");
@@ -1855,14 +2203,17 @@ async function useItem(i){
   switch(i.kind){
     case "potential": S.pot = it; newPotential(); drawPotential(); return done("Now the current potential.");
     case "search": return done("Now the current search (stage 04)."+putSearch(i));
+    case "surfaces": return done("Press Look at selected row to see it, or choose a figure.");
+    case "bulkopt": drawOpt([[m.label, m]]); { const d = $("#c-opt details"); if(d) d.open = true; } return done(m.history ? "Shown in stage 02. It is a record of an earlier step." : "This older record kept no steps.");
     case "sweep": S.sweep = it; drawSweep(); return done("Shown in stage 03.");
     case "interface": note = await putInterface(i); return done("Now the current interface (stage 05)."+note);
     case "registry": drawRegistry(m); return done(past);
     case "partition": drawPartition(m); return done(past);
     case "gapscan": drawGap(m); return done(past);
-    case "relaxation": drawRelax(m); return done(past);
+    case "relaxation": drawRelax(m, i.id); return done(past);
     case "energy": note = await putOwner(m); drawEnergy(m); return done("Shown in stage 07, with its interface in stage 05."+note);
     case "adhesion": note = await putOwner(m); drawAdhesion(m); return done("Shown in stage 07, with its interface in stage 05."+note);
+    case "batch": note = m.search_id && saved(m.search_id) ? (S.search && S.search.id === m.search_id ? "" : putSearch(saved(m.search_id))) : " Its search has been deleted."; drawBatch(m); return done("Shown in stage 07."+note);
     case "compare": note = await putOwner(m); drawCompare(m); return done("Shown in stage 07, with its interface in stage 05."+note);
     case "material": return askSide(it);
   }
@@ -1928,13 +2279,24 @@ $("#b-bin").addEventListener("click", e => guard(e.target, "#e-dws", async () =>
   if(!confirm(`Permanently delete ${BIN.count} item(s) in the bin? This cannot be undone.`)) return;
   await run("empty_bin", {count:BIN.count}, "empty bin"); await refreshWorkspace(); $("#k-dws").textContent = "Bin emptied."; }));
 $("#b-fig").addEventListener("click", e => guard(e.target, "#e-ws", async () => {
-  const ok = ["search","partition","registry","interface","relaxation"];
-  if(!PICKED || !ok.includes(PICKED.kind)) throw new Error("Choose a search, interface, registry, strain partition or relaxation row first.");
-  const r = await run("plot", {object_id:PICKED.id}, "CALM figure"), host = $("#w-fig"); host.innerHTML = "";
-  const url = URL.createObjectURL(new Blob([r.svg],{type:"image/svg+xml"})), f = el("div","fig"), im = el("img");
-  im.src = url; im.alt = "CALM figure: "+PICKED.meta.label; f.appendChild(im); host.appendChild(f);
-  const a = el("a","hint","Download SVG"); a.href = url; a.download = r.name; host.appendChild(a);
+  const host = $("#w-fig"); host.innerHTML = "";
+  if(!PICKED || $("#f-kind").disabled) throw new Error("Choose a search, surface, interface, scan, relaxation or energy row first.");
+  const [kind, extra] = $("#f-kind").value.split("|"), body = {object_id:PICKED.id, kind, ...(extra ? Object.fromEntries([extra.split("=")]) : {})}, name = PICKED.meta.label;
+  figure(host, await run("plot", body, "CALM figure"), "CALM figure: "+name);
+  ["png","pdf"].forEach(format => { const b = el("button","link",format.toUpperCase()+" for print"), k = el("span","ok"); k.id = "k-"+format; b.style.marginLeft = "14px";
+    b.addEventListener("click", () => guard(b, "#e-ws", async () => wrote("#"+k.id, await run("plot", {...body, format}, "CALM figure"), " "))); host.append(b, k); });
 }));
+$("#b-tab").addEventListener("click", e => guard(e.target, "#e-ws", async () => {
+  if(!PICKED || !["search","registry","partition"].includes(PICKED.kind)) throw new Error("Choose a search, registry or strain partition row first.");
+  wrote("#k-ws", await run("table", {object_id:PICKED.id}, "CALM table")); }));
+$("#b-look").addEventListener("click", e => guard(e.target, "#e-ws", async () => {
+  if(!PICKED || !["material","surfaces","interface"].includes(PICKED.kind)) throw new Error("Choose a material, surface or interface row first.");
+  const n = PICKED.kind === "surfaces" ? [S.surfA,S.surfB].map((x,k) => x && x.id === PICKED.id ? [S.idxA,S.idxB][k] : null).find(x => x !== null) || 0 : undefined;
+  await look(PICKED.kind, PICKED.id, (PICKED.meta.name || PICKED.meta.label)+(n === undefined ? "" : `, termination ${n}`), n); }));
+$("#b-name").addEventListener("click", e => guard(e.target, "#e-ws", async () => {
+  if(!PICKED) throw new Error("Choose a row first");
+  const name = prompt("Name for this item. Leave it empty to remove the name.", PICKED.meta.name || ""); if(name === null) return;
+  showWorkspace(await run("rename", {object_id:PICKED.id, name}, "name")); }));
 
 /* ======================================================================
    side panel — one rAF loop marks the section and the part being read, moves
@@ -2131,18 +2493,17 @@ const [playHome, paintHome, openHome] = (function home(){
   const cv = $("#home-c"), ctx = cv.getContext("2d"), pic = $("#home-pic"), veil = $("#veil");
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   /* timeline, ms */
-  const T_ARRIVE = 1100, TURN = [1000, 1150], SLIDE = [2080, 900], CLOSE = [2900, 420],   /* [start, length] */
-        T_LOCK = 3280, T_CELL = 3560, T_END = 4240, T_HOLD = 4500, T_SHRINK = 1000;
-  const TILT = 0.21;   /* how far askew B arrives, radians */
+  const T_TRAVEL = 2150, T_LOCK = 2300, T_CELL = 2620, T_END = 3300, T_HOLD = 5600, T_SHRINK = 1000;
+  /* In the opening only: once the box is drawn, the upper atoms in it
+     turn a little and come back while the lower
+     ones slide by one atom. The picture shrinks into the page after that. */
+  const SWING = .44, T_BOX = 2200;   /* radians, ms */
   const ROWS = 4, PERIOD0 = 232, A_A0 = 58, A_B0 = 46.4;   /* 4*58 === 5*46.4 === 232: the beat */
-  let W = 0, H = 0, K = 1, D = 0, PAL = null, t0 = 0, now = 0, loop = 0;
+  let W = 0, H = 0, K = 1, D = 0, PAL = null, t0 = 0, now = 0, loop = 0, box = -1;   /* box: ms into the motion in the cell, -1 at rest */
   let intro = root.classList.contains("intro"), full = intro ? 1 : 0;   /* 1 fills the window, 0 is in place */
   const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
   const easeOut = t => 1 - Math.pow(1-t, 3);
   const easeIO  = t => t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
-  /* goes a little past both ends: a turn that overshoots and settles */
-  const easeBack = t => t < .5 ? 2*t*t*(7.19*t - 2.595) : ((2*t-2)**2*(3.595*(2*t-2) + 2.595) + 2)/2;
-  const along = (t, [from, len]) => clamp01((t - from)/len);
 
   /* one block of close-packed rows receding from the interface */
   function block(cx, cy, edgeY, a, dir, colour, rot, dx, alpha, glow, rad, gap){
@@ -2169,18 +2530,28 @@ const [playHome, paintHome, openHome] = (function home(){
     ctx.restore();
   }
 
+  /* One side of the cell, turned by th about its upright axis and seen from a
+     little above. At th = 0 it is the side at rest. */
+  function inside(cx, edgeY, a, dir, colour, th, dx, per, rad, gap){
+    ctx.fillStyle = ctx.strokeStyle = colour; ctx.lineWidth = 1.4;
+    for(let r = 0; r < ROWS; r++) for(let k = -4; k <= 4; k++){
+      const x = k*a + (r % 2 ? a/2 : 0) + dx, out = clamp01(1 - (Math.abs(x) - per/2 - .5)/(rad + 2));   /* fades at the box's edge */
+      if(!out) continue;
+      const d = -x*Math.sin(th), near = 1 + .3*d/per, fade = (1 - r*0.17) * Math.min(1, near) * out;   /* d: towards the reader */
+      ctx.beginPath(); ctx.arc(cx + x*Math.cos(th), edgeY + dir*r*gap + .14*d, rad*near, 0, 6.2832);
+      ctx.globalAlpha = fade*0.22; ctx.fill();
+      ctx.globalAlpha = fade*(r === 0 ? 0.95 : 0.5); ctx.stroke();
+    }
+  }
   function paint(t){
     ctx.clearRect(0, 0, W, H);
     const a_a = A_A0*K, a_b = A_B0*K, per = PERIOD0*K, rad = 8.5*K, gap = 30*K;
     const cellH = 2*(20*K + (ROWS-1)*gap) + 26*K, cx = W/2, cy = H/2;
+    const p       = easeOut(clamp01(t / T_TRAVEL));
     const appear  = clamp01(t / 520);
-    /* B arrives askew, turns level, slides into registry, and only then the gap closes */
-    const far     = (H*0.75 + 120) * (1 - easeOut(clamp01(t / T_ARRIVE)));
-    const tilt    = Math.min(TILT, Math.asin(Math.min(1, 0.44*H/W)));   /* less where a wide, low picture has no room */
-    const rot     = tilt * (1 - easeBack(along(t, TURN)));
-    const drift   = (1 - easeIO(along(t, SLIDE))) * a_b * 1.6;
-    const halfGap = 20*K + 13*K * (1 - easeIO(along(t, CLOSE))) + far;
-    const lift    = Math.sin(rot), clear = (lift + Math.hypot(lift, .03) - .03)/2 * W/2;   /* room for the raised end, eased out near level */
+    const halfGap = 20*K + (H*0.75 + 120) * (1 - p);
+    const rot     = (1 - p) * 0.19;                   /* B arrives askew */
+    const drift   = (1 - easeIO(clamp01(t / T_TRAVEL))) * a_b * 1.6;
     const lock    = clamp01((t - T_LOCK) / 440);
     const glow    = lock > 0 ? Math.sin(Math.PI * clamp01((t - T_LOCK)/600)) * 0.8 : 0;
 
@@ -2196,8 +2567,19 @@ const [playHome, paintHome, openHome] = (function home(){
       }
       ctx.restore();
     }
-    block(cx, cy, cy - halfGap - clear*.4, a_a, -1, PAL.sideA, 0,   0,     appear, glow, rad, gap);
-    block(cx, cy, cy + halfGap + clear*.6, a_b, +1, PAL.sideB, rot, drift, appear, glow, rad, gap);
+    const on = box < 0 ? 0 : Math.min(1, box/300, (T_BOX - box)/300), dim = 1 - .55*on;
+    if(on > 0){   /* everything but the cell steps back */
+      const w = per/2 + rad + 2, h = cellH/2;
+      ctx.save(); ctx.beginPath(); ctx.rect(cx - w, cy - h, 2*w, 2*h); ctx.clip();
+      const q = easeIO(clamp01((box - 100)/(T_BOX - 200))), th = SWING * Math.sin(Math.PI * q);
+      inside(cx, cy - halfGap, a_a, -1, PAL.sideA, th, 0, per, rad, gap);
+      inside(cx, cy + halfGap, a_b, +1, PAL.sideB, 0, a_b*q, per, rad, gap);
+      ctx.restore();
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.rect(cx - w, cy - h, 2*w, 2*h); ctx.clip("evenodd");
+    }
+    block(cx, cy, cy - halfGap, a_a, -1, PAL.sideA, 0,   0,     appear*dim, glow, rad, gap);
+    block(cx, cy, cy + halfGap, a_b, +1, PAL.sideB, rot, drift, appear*dim, glow, rad, gap);
+    if(on > 0) ctx.restore();
 
     /* the interface itself, sweeping out from the centre on lock */
     if(lock > 0){
@@ -2254,6 +2636,7 @@ const [playHome, paintHome, openHome] = (function home(){
     now = shrink < T_SHRINK ? T_END : Math.min(T_END, t);
     if(q >= 1) return done();
     full = 1 - easeIO(q); veil.style.opacity = 1 - clamp01((q - .55)/.45);
+    box = shrink === T_SHRINK && t >= T_END && t < T_END + T_BOX ? t - T_END : -1;
     place(); paint(now); requestAnimationFrame(opening);
   }
   /* The click or key that skips does nothing else, nor does the second click of a double click. */
@@ -2271,7 +2654,7 @@ const [playHome, paintHome, openHome] = (function home(){
   }
   const ways = ["pointerdown","keydown","wheel","touchmove"];
   function done(){
-    clearTimeout(window.introGuard); intro = false; full = 0; now = T_END; ways.forEach(w => removeEventListener(w, skip));
+    clearTimeout(window.introGuard); intro = false; full = 0; now = T_END; box = -1; ways.forEach(w => removeEventListener(w, skip));
     uncover(); cv.removeAttribute("style"); W = 0; size();
   }
   function start(){ if(document.hidden) return; document.removeEventListener("visibilitychange", start);
@@ -2286,7 +2669,7 @@ const [playHome, paintHome, openHome] = (function home(){
   /* the logo: the opening once more */
   function reopen(){
     if(intro || still.matches) return;
-    cancelAnimationFrame(loop); loop = 0;
+    cancelAnimationFrame(loop); loop = 0; box = -1;
     intro = true; full = 1; now = 0; shrinkAt = T_HOLD; shrink = T_SHRINK;
     veil.style.opacity = 1; root.classList.add("intro");
     ways.forEach(w => addEventListener(w, skip, {passive:w !== "keydown"}));

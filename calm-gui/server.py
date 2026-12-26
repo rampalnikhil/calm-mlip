@@ -14,6 +14,7 @@ from __future__ import annotations
 import fcntl
 import getpass
 import hashlib
+import inspect
 import hmac
 import io
 import json
@@ -649,6 +650,7 @@ def discover_environment() -> dict:
         "ready": [r for r in cpu_ready() if r["family"] in families],
         "tutorial_structures": tutorial_names(),
         "materials_project": bool(MP_KEY),
+        "features": {"cut": can_cut(), "metrics": scan_metrics(), "molecules": hasattr(getattr(calm, "Surface", None), "diagnose_molecular_cut")},
         "conventions": [
             "work_of_separation_unrelaxed_surfaces",
             "work_of_adhesion_relaxed_surfaces",
@@ -761,11 +763,32 @@ def act_thickness(body: dict) -> dict:
     return {"rows": rows, "thickness": float(body["thickness"])}
 
 
+def can_cut() -> bool:
+    """Cutting at a chosen height came with CALM 2.0.1."""
+    return calm is not None and "cut_phase" in inspect.signature(calm.generate_surfaces).parameters
+
+
+def scan_metrics() -> list[str]:
+    """What this CALM version can minimise in a strain scan."""
+    out = []
+    for name in ("gamma_eV_per_A2", "total_energy_eV", "potential_energy_density_eV_per_A2"):
+        try:
+            need_calm().StrainPartitionSettings(target_metric=name).resolve_metric()
+            out.append(name)
+        except Exception:
+            pass
+    return out
+
+
 def make_surfaces(body: dict):
     c = need_calm()
     kwargs: dict = {"miller": miller_of(body.get("miller", "1 1 1")),
                     "vacuum": float(body.get("vacuum", 0.0) or 0.0)}
     kwargs.update(slab_size(body))
+    if optional(body, "cut_phase") is not None:
+        if not can_cut():
+            raise ValueError("This CALM version cannot cut at a chosen height; it needs 2.0.1 or later")
+        kwargs["cut_phase"] = float(body["cut_phase"])
     return c.generate_surfaces(STORE.obj(body["material_id"]), **kwargs)
 
 
@@ -960,12 +983,53 @@ def act_relax(body: dict) -> dict:
         steps=int(body.get("steps", 200)),
         relax_cell=bool(body.get("relax_cell", False)),
     )
+    film, keep = None, {"retention": "history"}
+    if body.get("keep_frames"):
+        film = f"{uuid.uuid4().hex}.traj"
+        frames_dir().mkdir(exist_ok=True)
+        keep = {"retention": "trajectory", "trajectory": str(frames_dir() / film)}
     t0 = time.perf_counter()
-    res = c.relax_interface(iface, potential=pot, settings=settings)
-    return store_relaxation(res, settings, time.perf_counter() - t0, body["potential_id"], body["interface_id"])
+    res = c.relax_interface(iface, potential=pot, settings=settings, **keep)
+    return store_relaxation(res, settings, time.perf_counter() - t0, body["potential_id"], body["interface_id"], film)
 
 
-def store_relaxation(res, settings, elapsed: float, potential_id: str, made_from: str) -> dict:
+HISTORY_POINTS = 200
+
+
+def frames_dir() -> Path:
+    return STORE.dir / "trajectories"
+
+
+def thin(items: list, limit: int) -> list:
+    """Evenly spaced, with the first and the last always among them."""
+    if len(items) <= limit:
+        return items
+    return [items[round(i * (len(items) - 1) / (limit - 1))] for i in range(limit)]
+
+
+def history_of(res) -> list:
+    """[step, energy in eV, largest force in eV/A] along an optimisation."""
+    steps = as_list(attr(attr(res, "retained"), "history"))
+    return [[int(s.step), num(s.energy_eV), num(s.max_force_eV_per_A)] for s in thin(steps, HISTORY_POINTS)]
+
+
+def act_frames(body: dict) -> dict:
+    """The kept frames of a relaxation, at most 120 of them, for the viewer."""
+    from ase.io import read as ase_read  # type: ignore
+
+    meta = STORE.get(body["relaxation_id"])["meta"]
+    path = frames_dir() / str(meta.get("film") or "none")
+    if not meta.get("film") or not path.is_file():
+        raise ValueError("The frames of this relaxation were not kept. Tick \"keep every step\" and relax again.")
+    every = list(enumerate(ase_read(str(path), index=":")))
+    return {"total": len(every), "frames": [
+        {"step": i, "positions": [[round(float(x), 4) for x in row] for row in a.get_positions()],
+         "cell": [[round(float(x), 5) for x in row] for row in a.get_cell()]} for i, a in thin(every, 120)],
+        "relaxed_interface_id": next((i["id"] for i in STORE.listing("interface")
+                                      if i["meta"].get("relaxation_id") == body["relaxation_id"]), None)}
+
+
+def store_relaxation(res, settings, elapsed: float, potential_id: str, made_from: str, film: str | None = None) -> dict:
     relaxed = attr(res, "interface", "terminal_interface")
     # Field names read off RelaxationResult rather than guessed: the energy
     # lives on .retained, not on the result itself.
@@ -981,6 +1045,8 @@ def store_relaxation(res, settings, elapsed: float, potential_id: str, made_from
         "termination_reason": str(attr(res, "termination_reason", default="")),
         "max_force_eV_per_A": num(attr(res, "max_force_eV_per_A")),
         "final_energy_eV": num(attr(retained, "energy_eV")) if retained is not None else None,
+        "history": history_of(res),
+        "film": film,
     }
     payload["calculator"] = STORE.get(potential_id)["meta"]["label"]
     scope = STORE.scope(potential_id)
@@ -993,28 +1059,175 @@ def store_relaxation(res, settings, elapsed: float, potential_id: str, made_from
     return payload
 
 
+def pick_object(body: dict):
+    """The object an item holds; for a set of surfaces, the termination asked for."""
+    ident = body.get("object_id") or body.get("interface_id")
+    kind, obj = STORE.get(ident)["kind"], STORE.obj(ident)
+    if kind == "surfaces":
+        index = int(body.get("index") or 0)
+        if not 0 <= index < len(obj):
+            raise ValueError(f"That face has no termination {index}")
+        obj = obj[index]
+    elif kind not in ("material", "interface"):
+        raise ValueError("Choose a crystal, a surface or an interface")
+    return kind, obj
+
+
+def atoms_of(obj):
+    if hasattr(obj, "to_ase"):
+        return obj.to_ase()
+    atoms = attr(obj, "atoms")
+    return atoms() if callable(atoms) else atoms
+
+
 def act_structure(body: dict) -> dict:
     """Positions and cell for the 3D viewer. No science, just geometry."""
-    iface = STORE.obj(body["interface_id"])
-    atoms = attr(iface, "atoms")
+    kind, obj = pick_object(body)
+    atoms = atoms_of(obj)
     if atoms is None:
         raise ValueError("That object carries no atoms")
-    if callable(atoms):
-        atoms = atoms()
     positions = [[num(x) for x in row] for row in atoms.get_positions()]
-    cell = [[num(x) for x in row] for row in atoms.get_cell()]
-    side_a = as_list(attr(iface, "side_a_indices"))
-    side_b = as_list(attr(iface, "side_b_indices"))
+    side_a = as_list(attr(obj, "side_a_indices"))
     return {
+        "kind": kind,
         "symbols": list(atoms.get_chemical_symbols()),
         "positions": positions,
-        "cell": cell,
+        "cell": [[num(x) for x in row] for row in atoms.get_cell()],
         "side_a": [int(i) for i in side_a],
-        "side_b": [int(i) for i in side_b],
-        "contacts": contact_check(atoms, side_a),
+        "side_b": [int(i) for i in as_list(attr(obj, "side_b_indices"))],
+        "contacts": contact_check(atoms, side_a) if kind == "interface" else None,
         "n_atoms": len(positions),
         "formula": atoms.get_chemical_formula(),
     }
+
+
+# What the page shows of CALM's description, in this order. The keys are CALM's.
+FACTS = {
+    "material": ["reduced_formula", "n_atoms", "spacegroup_symbol", "spacegroup_number", "crystal_system",
+                 "lattice_a_A", "lattice_b_A", "lattice_c_A", "alpha_deg", "beta_deg", "gamma_deg",
+                 "cell_volume_A3", "volume_per_atom_A3", "mass_density_g_cm3"],
+    "surfaces": ["formula", "miller", "termination_bottom", "termination_top", "symmetric_termination", "n_atoms",
+                 "layers", "slab_thickness_A", "area_A2", "cell_height_A", "vacuum_A", "bulk_composition_compatible",
+                 "excess_composition"],
+    "interface": ["reduced_formula", "stage", "n_atoms", "composition_a", "composition_b", "area_A2", "cell_height_A",
+                  "contacts", "gap_A", "periodic_gap_A", "alpha", "strain_a_rms", "strain_b_rms", "registry_u", "registry_v"],
+}
+
+
+def act_details(body: dict) -> dict:
+    """CALM's own description of a crystal, a surface or an interface."""
+    kind, obj = pick_object(body)
+    frame = body.get("frame") or "source"
+    facts = obj.characterize(frame=frame) if kind == "material" else obj.characterize()
+    units, notes, rows = facts.get("units") or {}, facts.get("definitions") or {}, []
+
+    def text(value):
+        if isinstance(value, bool):
+            return "yes" if value else "no"
+        if isinstance(value, float):
+            return f"{value:.5g}"
+        if isinstance(value, dict):
+            return " ".join(f"{k}{v:g}" if isinstance(v, (int, float)) else f"{k} {v}" for k, v in value.items()) or "none"
+        if isinstance(value, (list, tuple)):
+            deep = any(isinstance(v, (list, tuple)) for v in value)
+            return ", ".join(" on ".join(map(str, v)) for v in value) if deep else " ".join(map(str, value))
+        return str(value)
+
+    for key in FACTS[kind]:
+        if facts.get(key) is not None:
+            name = re.sub(r"_(A2|A3|A|deg|g_cm3)$", "", key).replace("_", " ")
+            unit = units.get(key, "")
+            rows.append({"name": name, "value": text(facts[key]), "unit": "" if unit == "1" else str(unit),
+                         "note": str(notes.get(key, ""))})
+    return {"kind": kind, "rows": rows, "frame": frame if kind == "material" else None}
+
+
+def act_single_point(body: dict) -> dict:
+    """Energy, forces and stress of one crystal as it stands."""
+    import numpy as np
+
+    material, pot = STORE.obj(body["material_id"]), STORE.obj(body["potential_id"])
+    if STORE.get(body["material_id"])["kind"] != "material":
+        raise ValueError("Choose a crystal")
+    t0, stress = time.perf_counter(), None
+    try:
+        got = material.single_point(potential=pot, properties=("energy", "forces", "stress"))["properties"]
+        stress = [num(x) * EV_A3_TO_GPA for x in np.asarray(got["stress"]).ravel()]
+    except Exception as exc:    # some models give no stress
+        print(f"without stress: {type(exc).__name__}: {exc}")
+        got = material.single_point(potential=pot, properties=("energy", "forces"))["properties"]
+    n = len(got["forces"])
+    return {"energy_eV": num(got["energy"]), "energy_per_atom_eV": num(got["energy"]) / n, "n_atoms": n,
+            "max_force_eV_per_A": num(np.linalg.norm(got["forces"], axis=1).max()),
+            "stress_GPa": stress, "pressure_GPa": None if stress is None else -sum(stress[:3]) / 3,
+            "calculator": STORE.get(body["potential_id"])["meta"]["label"], "elapsed": time.perf_counter() - t0}
+
+
+def act_coverage(body: dict) -> dict:
+    """Elements of the loaded crystals the potential is known not to cover."""
+    pot, missing, known = STORE.obj(body["potential_id"]), set(), True
+    for ident in body.get("materials") or []:
+        found = pot.unsupported_elements(STORE.obj(ident).to_ase())
+        known = known and found is not None
+        missing |= set(found or ())
+    return {"missing": sorted(missing), "known": known}
+
+
+def bond_limits(text: str) -> dict:
+    """"P-S 2.4, S-O 1.7" as {("P", "S"): 2.4, ...}."""
+    from ase.data import atomic_numbers  # type: ignore
+
+    limits = {}
+    for part in filter(str.strip, re.split(r"[,;\n]+", str(text or ""))):
+        found = re.fullmatch(r"\s*([A-Z][a-z]?)\s*-\s*([A-Z][a-z]?)\s+([0-9.]+)\s*", part)
+        if not found or not set(found.groups()[:2]) <= set(atomic_numbers) or not 0 < float(found[3]) <= 5:
+            raise ValueError(f"Write each bond as two elements and its longest length in Å (5 at most), e.g. P-S 2.4. Not understood: {part.strip()}")
+        limits[found[1], found[2]] = float(found[3])
+    if not limits:
+        raise ValueError("Say which bonds must stay whole, e.g. P-S 2.4")
+    return limits
+
+
+def molecules(atoms, limits: dict) -> dict:
+    """The bonds of each molecule, as CALM asks for them: (i, j, cell shift), one direction."""
+    from ase.neighborlist import neighbor_list  # type: ignore
+
+    bonds = [(int(i), int(j), tuple(int(x) for x in shift))
+             for i, j, shift in zip(*neighbor_list("ijS", atoms, limits))]
+    group = list(range(len(atoms)))
+
+    def root(i: int) -> int:
+        while group[i] != i:
+            i = group[i]
+        return i
+
+    for i, j, _ in bonds:
+        group[root(i)] = root(j)
+    out: dict[str, list] = {}
+    for i, j, shift in bonds:
+        if (i, j, shift) <= (j, i, tuple(-x for x in shift)):
+            out.setdefault(f"molecule {root(i)}", []).append((i, j, shift))
+    if not out:
+        raise ValueError("No bond that short between those elements in this crystal")
+    return out
+
+
+def act_molecule_check(body: dict) -> dict:
+    """Does a chosen termination cut through a molecule?"""
+    limits, rows = bond_limits(body.get("bonds")), []
+    for side in ("a", "b"):
+        surface = STORE.obj(body[f"surfaces_{side}"])[int(body.get(f"index_{side}") or 0)]
+        row = {"side": side.upper(), "molecules": None, "intact": None, "cut": None, "detail": ""}
+        try:
+            source = surface.material.to_ase()
+            groups = molecules(source, limits)
+            told = surface.diagnose_molecular_cut(source=source, groups=groups)
+            row.update(molecules=len(groups), intact=bool(told["declared_bonds_intact"]), cut=len(told["breaks"]))
+        except Exception as exc:
+            row["detail"] = ("The bonds named join repeats of the cell without end, so this is not a molecule CALM can follow"
+                             if "folds distinct sites" in str(exc) else str(exc))
+        rows.append(row)
+    return {"rows": rows}
 
 
 def export_path(stem: str, suffix: str) -> Path:
@@ -1027,13 +1240,59 @@ def written(paths) -> dict:
     return {"paths": [str(p) for p in paths], "files": [Path(p).name for p in paths]}
 
 
+FORMATS = {"vasp": ".vasp", "cif": ".cif", "extxyz": ".xyz"}
+
+
 def act_export(body: dict) -> dict:
-    """POSCAR with CALM's companion file, read back and checked against the object."""
+    """POSCAR with CALM's companion file, read back and checked against the object.
+
+    CIF, XYZ and the standard cells of a crystal are written by ASE, with no
+    companion: CALM checks only its own POSCAR of the stored cell.
+    """
     c = need_calm()
-    obj = STORE.obj(body["object_id"])
-    path = export_path(body["object_id"], ".vasp")
-    paths = c.export(obj, str(path), metadata="json")
-    return {**written(paths), "verified": bool(c.verify_export(str(path), source=obj))}
+    kind, obj = pick_object(body)
+    form, frame = body.get("format") or "vasp", body.get("frame") or "source"
+    if form not in FORMATS or frame not in ("source", "conventional", "primitive"):
+        raise ValueError("Unknown format")
+    stem = body["object_id"] + (f"-{int(body.get('index') or 0)}" if kind == "surfaces" else "")
+    if form == "vasp" and (frame == "source" or kind != "material"):
+        path = export_path(stem, ".vasp")
+        paths = c.export(obj, str(path), metadata="json")
+        return {**written(paths), "verified": bool(c.verify_export(str(path), source=obj))}
+    from ase.io import write as ase_write  # type: ignore
+
+    atoms = getattr(obj, f"{frame}_atoms")() if kind == "material" and frame != "source" else atoms_of(obj).copy()
+    atoms.calc, atoms.info = None, {}
+    for name in set(atoms.arrays) - {"numbers", "positions"}:
+        del atoms.arrays[name]
+    path = export_path(stem + ("" if frame == "source" else f"-{frame}"), FORMATS[form])
+    ase_write(str(path), atoms, format=form, **({"direct": True, "sort": True} if form == "vasp" else {}))
+    return {**written([path]), "verified": False}
+
+
+def act_table(body: dict) -> dict:
+    """CALM's own table of a search, a registry search or a strain scan, every column."""
+    c, obj = need_calm(), STORE.obj(body["object_id"])
+    path = export_path(body["object_id"], ".csv")
+    if hasattr(obj, "write_table"):
+        obj.write_table(str(path))
+    elif hasattr(obj, "to_rows"):
+        c.export(obj.to_rows(), str(path))
+    else:
+        raise ValueError("CALM keeps no table for this item")
+    return written([path])
+
+
+def act_rename(body: dict) -> dict:
+    name = " ".join(str(body.get("name") or "").split())[:80]
+    with STORE._lock:
+        meta = STORE.get(body["object_id"])["meta"]
+        if name:
+            meta["name"] = name
+        else:
+            meta.pop("name", None)
+        STORE._write_index()
+    return workspace_state()
 
 
 def act_check_exports(body: dict) -> dict:
@@ -1055,6 +1314,7 @@ def act_check_exports(body: dict) -> dict:
 # calculator that gave the interface energy, so numbers from DFT cannot pass
 # through it. This works from three energies and says where they came from.
 EV_A2_TO_J_M2 = 16.02176634
+EV_A3_TO_GPA = 160.2176634
 
 
 def isolated_slab(iface, side: str, vacuum: float):
@@ -1217,6 +1477,9 @@ def act_delete(body: dict) -> dict:
                 with STORE._project(scope) as project:
                     project.apply_cleanup(project.preview_cleanup(names=names))
         for ident in ids:
+            film = items[ident]["meta"].get("film")
+            if film:
+                (frames_dir() / Path(film).name).unlink(missing_ok=True)
             del items[ident]
         STORE._write_index()
         if folder is not None:
@@ -1363,7 +1626,7 @@ def tidy_symmetry(c, res, pot, settings):
     if fixed is None or max(fixed[1:]) < 1e-9:
         return res, None
     atoms, strain, shift = fixed
-    again = c.optimize_bulk(c.Material.from_ase(atoms), potential=pot, settings=settings)
+    again = c.optimize_bulk(c.Material.from_ase(atoms), potential=pot, settings=settings, retention="history")
     if not again.converged or again.material is None or int(again.n_steps):
         return res, None
     note = f"put back on its own symmetry: largest cell change {strain:.1e}, largest atom shift {shift:.1e} \u00c5"
@@ -1382,8 +1645,8 @@ def act_optimize(body: dict) -> dict:
         fmax=float(body.get("fmax", 0.001)), steps=int(body.get("steps", 500)),
         relax_cell=bool(body.get("relax_cell", True)),
         **given(body, optimizer=("optimizer", str)))
-    res = c.optimize_bulk(STORE.obj(body["material_id"]), potential=pot, settings=settings)
-    taken, tidy = int(res.n_steps), None
+    res = c.optimize_bulk(STORE.obj(body["material_id"]), potential=pot, settings=settings, retention="history")
+    taken, tidy, history = int(res.n_steps), None, history_of(res)
     if res.converged and res.material is not None:
         res, tidy = tidy_symmetry(c, res, pot, settings)
     before = [num(x) for x in STORE.obj(body["material_id"]).to_ase().cell.cellpar()]
@@ -1397,6 +1660,7 @@ def act_optimize(body: dict) -> dict:
         "max_force_eV_per_A": num(res.max_atomic_force_eV_per_A),
         "termination_reason": str(res.termination_reason),
         "cell_before": before,
+        "history": history,
         "elapsed": time.perf_counter() - t0,
     }
     scope = STORE.scope(body["potential_id"])
@@ -1430,6 +1694,17 @@ def miller_list(text: str) -> list[tuple[int, int, int]]:
 MAX_PAIRS = 36  # a login node is shared; each pair is a full search
 
 
+def termination_list(text, faces: list) -> dict:
+    """One termination number per face, in the same order; blank where a face has only one."""
+    if not str(text or "").strip():
+        return {}
+    parts = [p.strip() for p in str(text).split(";")]
+    if len(parts) != len(faces) or not all(p == "" or p.isdigit() for p in parts):
+        raise ValueError(f"Give one termination number for each of the {len(faces)} faces, separated by "
+                         "semicolons. Leave a place empty where a face has only one.")
+    return {face: int(p) for face, p in zip(faces, parts) if p}
+
+
 def run_sweep(body: dict):
     c = need_calm()
     a, b = miller_list(body["millers_a"]), miller_list(body["millers_b"])
@@ -1438,6 +1713,8 @@ def run_sweep(body: dict):
     return c.search_orientations(
         STORE.obj(body["material_a"]), STORE.obj(body["material_b"]),
         millers_a=a, millers_b=b, **slab_size(body),
+        **{f"shifts_{side}": cuts for side, faces in (("a", a), ("b", b))
+           if (cuts := termination_list(body.get(f"cuts_{side}"), faces))},
         settings=search_settings(c, body))
 
 
@@ -1558,16 +1835,18 @@ def act_partition(body: dict) -> dict:
     pot = STORE.obj(body["potential_id"])
     scope = STORE.scope(body["potential_id"])
     n = max(3, min(21, int(body.get("points", 9))))
+    metric = body.get("metric") or "gamma_eV_per_A2"
+    extra = {"convention": c.EnergyConvention(formula="interface_excess_strained_bulk", n_interfaces=2)} \
+        if metric == "gamma_eV_per_A2" else {}
     t0 = time.perf_counter()
     res = c.scan_strain_partition(
-        iface, potential=pot,
-        convention=c.EnergyConvention(formula="interface_excess_strained_bulk", n_interfaces=2),
+        iface, potential=pot, **extra,
         settings=c.StrainPartitionSettings(
-            target_metric="gamma_eV_per_A2",
+            target_metric=metric,
             alphas=tuple(round(i / (n - 1), 6) for i in range(n))))
     best = res.best_point
     payload = {
-        "label": "strain partition", "calculator": STORE.get(body["potential_id"])["meta"]["label"],
+        "label": "strain partition", "metric": metric, "calculator": STORE.get(body["potential_id"])["meta"]["label"],
         "status": str(res.status),
         "points": [{"alpha": num(p.alpha), "value": num(p.objective_value),
                     "status": str(p.status), "failure": p.failure} for p in res.points],
@@ -1621,7 +1900,7 @@ def act_gapscan(body: dict) -> dict:
                 periodic_gap=row["periodic_gap"], translation=tuple(base.translation)))
             res, t1 = None, time.perf_counter()
             if relax:
-                res = c.relax_interface(built, potential=pot, settings=settings)
+                res = c.relax_interface(built, potential=pot, settings=settings, retention="history")
                 final = attr(res, "interface", "terminal_interface")
                 row["converged"] = bool(res.converged)
                 row["energy_eV"] = num(attr(attr(res, "retained"), "energy_eV"))
@@ -1690,24 +1969,122 @@ def act_compare(body: dict) -> dict:
     return {"id": STORE.put("compare", None, meta), "meta": meta}
 
 
+MAX_BATCH = 12
+
+
+def act_batch(body: dict) -> dict:
+    """Build, relax if asked, and measure several candidates of one search.
+
+    Every step is the ordinary action, so each structure and energy is saved as if
+    it had been made by hand. One failure does not stop the rest.
+    """
+    picks = list(dict.fromkeys(int(i) for i in body.get("indices") or []))
+    if not 1 <= len(picks) <= MAX_BATCH:
+        raise ValueError(f"Choose 1 to {MAX_BATCH} candidates")
+    found = STORE.get(body["search_id"])["meta"]["rows"]
+    if any(not 0 <= i < len(found) for i in picks):
+        raise ValueError("That search has no such candidate")
+    rows = []
+    for index in picks:
+        row = {"index": index, "rank": found[index]["rank"], "n_atoms": found[index]["n_atoms"],
+               "strain": found[index]["max_principal_strain"], "interface_id": None, "converged": None,
+               "contacts_ok": None, "value_eV_per_A2": None, "value_J_per_m2": None, "error": None}
+        print(f"candidate {row['rank']}", flush=True)
+        try:
+            row["interface_id"] = act_build({**body["build"], "search_id": body["search_id"], "index": index})["id"]
+            if body.get("relax"):
+                done = act_relax({**(body.get("relaxation") or {}), "interface_id": row["interface_id"],
+                                  "potential_id": body["potential_id"]})
+                row["converged"] = done["converged"]
+                row["interface_id"] = done.get("relaxed_interface_id") or row["interface_id"]
+            obj = STORE.obj(row["interface_id"])
+            row["contacts_ok"] = contact_check(atoms_of(obj), obj.side_a_indices)["ok"]
+            if row["converged"] is False:
+                raise RuntimeError("the relaxation did not converge, so no energy was worked out")
+            energy = act_adhesion({**(body.get("energy") or {}), "interface_id": row["interface_id"],
+                                   "potential_id": body["potential_id"]})
+            row.update({k: energy[k] for k in ("value_eV_per_A2", "value_J_per_m2")})
+        except Exception as exc:
+            row["error"] = f"{type(exc).__name__}: {exc}"
+            print(row["error"], flush=True)
+        rows.append(row)
+    meta = {"label": f"{len(rows)} candidates", "rows": rows, "relaxed": bool(body.get("relax")),
+            "formula": (body.get("energy") or {}).get("formula"), "search_id": body["search_id"],
+            "calculator": STORE.get(body["potential_id"])["meta"]["label"]}
+    return {"id": STORE.put("batch", None, meta), "meta": meta}
+
+
 PLOT_LOCK = threading.Lock()  # pyplot state is global
 
 
-def act_plot(body: dict) -> dict:
-    """CALM's own figure for an object, as SVG."""
-    c = need_calm()
-    obj = STORE.obj(body["object_id"])
+def draw_figure(make, name: str, form: str = "svg") -> dict:
+    """One of CALM's own figures. SVG goes to the page; PNG and PDF become files."""
+    if form not in ("svg", "png", "pdf"):
+        raise ValueError("Choose svg, png or pdf")
     with PLOT_LOCK:
         import matplotlib  # type: ignore
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt  # type: ignore
-        view = c.plot(obj, body.get("kind") or None)
-        buf = io.StringIO()
+        view = make()
         try:
+            if form != "svg":
+                path = export_path(name, "." + form)
+                view.figure.savefig(str(path), dpi=300, bbox_inches="tight")
+                return written([path])
+            buf = io.StringIO()
             view.figure.savefig(buf, format="svg", bbox_inches="tight")
         finally:
             plt.close(view.figure)
-    return {"svg": buf.getvalue(), "name": f"{body['object_id']}.svg"}
+    return {"svg": buf.getvalue(), "name": f"{name}.svg"}
+
+
+def act_plot(body: dict) -> dict:
+    """CALM's own figure for an object, of the kind asked for."""
+    c, ident = need_calm(), body["object_id"]
+    item, kind = STORE.get(ident), body.get("kind") or None
+    axes = given(body, x=("x", str), y=("y", str))
+    if kind == "provenance":
+        if item["storage"] != "calm":
+            raise ValueError("CALM did not store this item, so it has no recorded history")
+        with STORE._lock, STORE._project(item["scope"]) as project:
+            line = project.lineage(ident)
+        make = line.plot
+    elif kind == "energies":    # every result of the same quantity in this workspace
+        rows = [i for i in STORE.listing(item["kind"]) if i["storage"] == "calm"
+                and i["meta"].get("quantity") == item["meta"].get("quantity")]
+        many = [STORE.obj(i["id"]) for i in rows]
+        make = lambda: c.plot(many, "energy", **axes)  # noqa: E731
+    elif item["kind"] == "sweep":
+        make = STORE.obj(ident).plot
+    else:
+        obj = pick_object(body)[1] if item["kind"] == "surfaces" and kind == "structure" else STORE.obj(ident)
+        make = lambda: c.plot(obj, kind, **axes)  # noqa: E731
+    return draw_figure(make, ident, body.get("format") or "svg")
+
+
+def act_pool(body: dict) -> dict:
+    """Several saved searches as one population, with the best of all of them."""
+    ids = list(dict.fromkeys(body.get("ids") or []))
+    if len(ids) < 2:
+        raise ValueError("Choose at least two searches")
+    if any(STORE.get(i)["kind"] != "search" for i in ids):
+        raise ValueError("Choose saved searches only")
+    scopes = {STORE.get(i)["scope"] for i in ids}
+    if len(scopes) > 1:
+        raise ValueError("These searches used crystals optimised with different potentials, so CALM keeps them apart")
+    with STORE._lock, STORE._project(scopes.pop()) as project:
+        pooled = project.compare_searches(ids)
+        places: dict[str, int] = {}
+        rows = []
+        for row in pooled.to_rows():
+            at = places[row["search"]] = places.get(row["search"], -1) + 1
+            if row["pooled_pareto"]:
+                rows.append({"search_id": row["search"], "index": at, "label": STORE.get(row["search"])["meta"]["label"],
+                             **{k: STORE.get(row["search"])["meta"]["rows"][at].get(k)
+                                for k in ("rank", "max_principal_strain", "n_atoms")}})
+        total = sum(places.values()) + len(places)
+        drawn = draw_figure(pooled.plot, "pooled", "svg")
+    return {**drawn, "rows": rows, "total": total}
 
 
 def act_manifest(body: dict) -> dict:
@@ -2011,15 +2388,19 @@ def make_plan(body: dict, potential: dict) -> list[dict]:
     for side in ("a", "b"):
         add(f"surf_{side}", f"Surfaces of {side.upper()}", "surfaces",
             {"material_id": {"$": f"opt_{side}.material.id"}, "miller": body[f"miller_{side}"],
-             "layers": int(body.get("layers") or 4), "thickness": optional(body, "thickness"), "vacuum": float(body.get("vacuum") or 0)})
+             "layers": int(body.get("layers") or 4), "thickness": optional(body, "thickness"), "vacuum": float(body.get("vacuum") or 0),
+             "cut_phase": optional(body, f"cut_{side}")})
     add("search", "Search", "search", {
         **{k: body[k] for k in ("max_principal_strain", "max_atoms", "max_supercell_index",
                                 "max_candidates", "mismatch_weight", "cond_max", "symmetry_mode",
                                 "symprec", "angle_tolerance", "metric_tolerance") if k in body},
         "surfaces_a": {"$": "surf_a.id"}, "surfaces_b": {"$": "surf_b.id"},
         "index_a": int(body.get("index_a", 0)), "index_b": int(body.get("index_b", 0))})
-    add("build", "Build the top candidate", "build", {
-        "search_id": {"$": "search.id"}, "index": 0, "gap": float(body.get("gap", 1.5)),
+    place = int(body.get("candidate") or 0)
+    if place < 0:
+        raise ValueError("The candidate to build starts at 0")
+    add("build", f"Build candidate {place}" if place else "Build the top candidate", "build", {
+        "search_id": {"$": "search.id"}, "index": place, "gap": float(body.get("gap", 1.5)),
         "periodic_gap": optional(body, "periodic_gap"), "shift_a": body.get("shift_a"), "shift_b": body.get("shift_b"),
         "alpha": float(body.get("alpha", 0.5)), "strain_partition": body.get("strain_partition", "both")})
     current = {"$": "build.id"}
@@ -2030,7 +2411,8 @@ def make_plan(body: dict, potential: dict) -> list[dict]:
          "formula": "work_of_separation_unrelaxed_surfaces"})
     if body.get("partition", True):
         add("partition", "Strain partition", "partition",
-            {"interface_id": current, "potential_id": pot, "points": int(body.get("points", 9))})
+            {"interface_id": current, "potential_id": pot, "points": int(body.get("points", 9)),
+             "metric": body.get("metric") or None})
         current = {"$": "partition.interface.id"}
     if body.get("gapscan"):
         gap_list(body.get("gaps", ""))  # refuse a bad list before a node is asked for
@@ -2242,7 +2624,9 @@ def run_setup(run: Path) -> dict | None:
                 "index_b": steps["search"]["index_b"], "gap": steps["build"]["gap"],
                 "periodic_gap": steps["build"].get("periodic_gap"), "thickness": steps["surf_a"].get("thickness"),
                 "shift_a": steps["build"].get("shift_a"), "shift_b": steps["build"].get("shift_b"),
-                "gaps": steps.get("gapscan", {}).get("gaps")}
+                "gaps": steps.get("gapscan", {}).get("gaps"),
+                "candidate": steps["build"].get("index", 0),
+                "cut_a": steps["surf_a"].get("cut_phase"), "cut_b": steps["surf_b"].get("cut_phase")}
     except KeyError:
         return None
 
@@ -2415,6 +2799,15 @@ ACTIONS = {
     "delete_workspace": act_delete_workspace,
     "empty_bin": act_empty_bin,
     "trace": act_trace,
+    "details": act_details,
+    "single_point": act_single_point,
+    "coverage": act_coverage,
+    "molecule_check": act_molecule_check,
+    "table": act_table,
+    "rename": act_rename,
+    "frames": act_frames,
+    "batch": act_batch,
+    "pool": act_pool,
 }
 
 
