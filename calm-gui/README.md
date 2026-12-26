@@ -509,11 +509,13 @@ an error.
 
 ### The opening animation
 
-Two lattices drift in from opposite sides and lock into a shared cell. The
+Two lattices arrive from opposite sides, one askew. It turns level, slides until
+the atoms line up, and the two lock into a shared cell. The
 spacings are schematic. When the page opens, the animation fills the window, then
 shrinks into its place on *Home* as the rest of the page appears. A click, a key
 or a scroll skips it. In a background tab it waits until the tab is seen. A reload
-part-way down the page does not replay it.
+part-way down the page does not replay it. Clicking the
+CALM Console name in the header goes to Home and plays it again.
 
 Choosing *Home* in the panel plays it again in place. Under
 `prefers-reduced-motion` only the finished cell is drawn.

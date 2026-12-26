@@ -73,8 +73,10 @@ header{position:fixed;top:0;left:0;right:0;height:52px;z-index:60;
   border-bottom:1px solid var(--line)}
 .brand{font-family:var(--mono);font-size:12px;letter-spacing:.2em;text-transform:uppercase;
   color:var(--text);white-space:nowrap}
+a.brand{color:var(--text);text-decoration:none;padding:12px 0}
+a.brand:hover{color:var(--accent)}
 .brand em{font-style:normal;color:var(--accent)}
-.hstat{display:flex;gap:16px;margin-left:auto;align-items:center;flex-wrap:nowrap;overflow:hidden;
+.hstat{display:flex;gap:16px;margin-left:auto;align-items:baseline;line-height:16px;flex-wrap:nowrap;overflow:hidden;
   font-family:var(--mono);font-size:11px;letter-spacing:.08em;color:var(--muted)}
 .hstat span{white-space:nowrap}
 .themebtn{flex:none;background:transparent;color:var(--muted);border:1px solid var(--line-2);
@@ -85,6 +87,7 @@ header{position:fixed;top:0;left:0;right:0;height:52px;z-index:60;
 .hstat b{color:var(--text);font-weight:500;font-variant-numeric:tabular-nums}
 .dot{width:7px;height:7px;border-radius:999px;background:var(--faint);display:inline-block;
   margin-right:6px;vertical-align:1px}
+.hstat .dot{vertical-align:middle;margin-top:-2px}   /* must not push its own label down */
 .dot.ok{background:var(--accent);box-shadow:0 0 10px var(--accent)}
 .dot.bad{background:var(--bad);box-shadow:0 0 10px var(--bad)}
 
@@ -388,7 +391,7 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
 
 <header>
   <button class="themebtn sidebtn" id="side-btn" type="button" aria-controls="side" aria-expanded="true">Show panel</button>
-  <div class="brand">CALM <em>Console</em></div>
+  <a class="brand" id="logo" href="/" title="Home, with the opening animation">CALM <em>Console</em></a>
   <div class="hstat">
     <span><i class="dot" id="d-calm"></i>CALM <b id="s-calm">…</b></span>
     <span>HOST <b id="s-host">…</b></span>
@@ -2050,6 +2053,11 @@ function stageNow(){
   }
   requestAnimationFrame(frame);
 
+  $("#logo").addEventListener("click", ev => {
+    if(ev.metaKey || ev.ctrlKey || ev.shiftKey) return;   // a new tab opens the page, which plays it too
+    ev.preventDefault(); drawer(false); pick = null; scrollTo({top:0, behavior:"instant"}); openHome();
+  });
+
   const shown = () => wide.matches ? !root.classList.contains("side-off") : root.classList.contains("side-open");
   const sync = () => btn.setAttribute("aria-expanded", String(shown()));
   function drawer(open, focus){ root.classList.toggle("side-open", open); sync();
@@ -2115,21 +2123,26 @@ document.querySelectorAll(".err").forEach(n => n.setAttribute("role","alert"));
    window when the page opens and shrinks into place; choosing Home plays it
    again in place. Either way it rests on the locked cell.
    ====================================================================== */
-const [playHome, paintHome] = (function home(){
+const [playHome, paintHome, openHome] = (function home(){
   const root = document.documentElement, uncover = () => root.classList.remove("intro");
   try { return picture(); }
-  catch(e){ console.error(e); uncover(); return [() => {}, () => {}]; }   // the page works without its picture
+  catch(e){ console.error(e); uncover(); return [() => {}, () => {}, () => {}]; }   // the page works without its picture
   function picture(){
   const cv = $("#home-c"), ctx = cv.getContext("2d"), pic = $("#home-pic"), veil = $("#veil");
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   /* timeline, ms */
-  const T_TRAVEL = 2150, T_LOCK = 2300, T_CELL = 2620, T_END = 3300, T_HOLD = 3500, T_SHRINK = 1000;
+  const T_ARRIVE = 1100, TURN = [1000, 1150], SLIDE = [2080, 900], CLOSE = [2900, 420],   /* [start, length] */
+        T_LOCK = 3280, T_CELL = 3560, T_END = 4240, T_HOLD = 4500, T_SHRINK = 1000;
+  const TILT = 0.21;   /* how far askew B arrives, radians */
   const ROWS = 4, PERIOD0 = 232, A_A0 = 58, A_B0 = 46.4;   /* 4*58 === 5*46.4 === 232: the beat */
   let W = 0, H = 0, K = 1, D = 0, PAL = null, t0 = 0, now = 0, loop = 0;
   let intro = root.classList.contains("intro"), full = intro ? 1 : 0;   /* 1 fills the window, 0 is in place */
   const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
   const easeOut = t => 1 - Math.pow(1-t, 3);
   const easeIO  = t => t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
+  /* goes a little past both ends: a turn that overshoots and settles */
+  const easeBack = t => t < .5 ? 2*t*t*(7.19*t - 2.595) : ((2*t-2)**2*(3.595*(2*t-2) + 2.595) + 2)/2;
+  const along = (t, [from, len]) => clamp01((t - from)/len);
 
   /* one block of close-packed rows receding from the interface */
   function block(cx, cy, edgeY, a, dir, colour, rot, dx, alpha, glow, rad, gap){
@@ -2160,11 +2173,14 @@ const [playHome, paintHome] = (function home(){
     ctx.clearRect(0, 0, W, H);
     const a_a = A_A0*K, a_b = A_B0*K, per = PERIOD0*K, rad = 8.5*K, gap = 30*K;
     const cellH = 2*(20*K + (ROWS-1)*gap) + 26*K, cx = W/2, cy = H/2;
-    const p       = easeOut(clamp01(t / T_TRAVEL));
     const appear  = clamp01(t / 520);
-    const halfGap = 20*K + (H*0.75 + 120) * (1 - p);
-    const rot     = (1 - p) * 0.19;                   /* B arrives askew */
-    const drift   = (1 - easeIO(clamp01(t / T_TRAVEL))) * a_b * 1.6;
+    /* B arrives askew, turns level, slides into registry, and only then the gap closes */
+    const far     = (H*0.75 + 120) * (1 - easeOut(clamp01(t / T_ARRIVE)));
+    const tilt    = Math.min(TILT, Math.asin(Math.min(1, 0.44*H/W)));   /* less where a wide, low picture has no room */
+    const rot     = tilt * (1 - easeBack(along(t, TURN)));
+    const drift   = (1 - easeIO(along(t, SLIDE))) * a_b * 1.6;
+    const halfGap = 20*K + 13*K * (1 - easeIO(along(t, CLOSE))) + far;
+    const lift    = Math.sin(rot), clear = (lift + Math.hypot(lift, .03) - .03)/2 * W/2;   /* room for the raised end, eased out near level */
     const lock    = clamp01((t - T_LOCK) / 440);
     const glow    = lock > 0 ? Math.sin(Math.PI * clamp01((t - T_LOCK)/600)) * 0.8 : 0;
 
@@ -2180,8 +2196,8 @@ const [playHome, paintHome] = (function home(){
       }
       ctx.restore();
     }
-    block(cx, cy, cy - halfGap, a_a, -1, PAL.sideA, 0,   0,     appear, glow, rad, gap);
-    block(cx, cy, cy + halfGap, a_b, +1, PAL.sideB, rot, drift, appear, glow, rad, gap);
+    block(cx, cy, cy - halfGap - clear*.4, a_a, -1, PAL.sideA, 0,   0,     appear, glow, rad, gap);
+    block(cx, cy, cy + halfGap + clear*.6, a_b, +1, PAL.sideB, rot, drift, appear, glow, rad, gap);
 
     /* the interface itself, sweeping out from the centre on lock */
     if(lock > 0){
@@ -2267,7 +2283,17 @@ const [playHome, paintHome] = (function home(){
   new ResizeObserver(() => { if(!intro) size(); }).observe(cv); onDensity(size); size();
   addEventListener("pagehide", () => { try { sessionStorage.setItem("calm-y", String(Math.round(scrollY))); } catch(e){} });
   document.addEventListener("visibilitychange", start); start();
-  return [play, redraw];
+  /* the logo: the opening once more */
+  function reopen(){
+    if(intro || still.matches) return;
+    cancelAnimationFrame(loop); loop = 0;
+    intro = true; full = 1; now = 0; shrinkAt = T_HOLD; shrink = T_SHRINK;
+    veil.style.opacity = 1; root.classList.add("intro");
+    ways.forEach(w => addEventListener(w, skip, {passive:w !== "keydown"}));
+    window.introGuard = setTimeout(uncover, 9000);
+    t0 = performance.now(); opening();
+  }
+  return [play, redraw, reopen];
   }
 })();
 
