@@ -1,0 +1,2082 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2305070c'/%3E%3Ccircle cx='11' cy='16' r='4' fill='%234fd1c5'/%3E%3Ccircle cx='21' cy='16' r='4' fill='%23e0a458'/%3E%3C/svg%3E" />
+<title>CALM Console — interface generation and MLIP evaluation</title>
+<style>
+/* ---------------------------------------------------------------- ground */
+html,body{background:var(--ink);color:var(--text);margin:0;padding:0}
+html{scroll-padding-bottom:60px}
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  /* LIGHT is the default. Every colour the page paints with lives here —
+     including the ones the canvases use, which read these properties at
+     draw time rather than carrying their own constants. If you add a
+     colour anywhere, add it here in both themes, or it will not switch. */
+  --ink:#f6f7f9; --ink-2:#eef0f4; --panel:#ffffff; --panel-2:#f0f2f6;
+  --line:#d8dde6; --line-2:#aeb8c7;
+  --text:#10151f; --muted:#4c5668; --faint:#5d6779;
+  --accent:#09655d; --accent-dim:#8fc3bd; --on-accent:#ffffff;
+  --accent-rgb:9,101,93; --ink-rgb:246,247,249;
+  --accent-glow:rgba(9,101,93,.28);
+  --glass:rgba(246,247,249,.82);
+  --seq-lo:#0a5a53; --seq-hi:#b9dcd8; --heat-lo:#eef6f5; --heat-hi:#8fc3bd;
+  --sel:#e2f1ef; --node-lit:#d7ece9;
+  --warn:#985b0b; --bad:#b3342a; --good:#1d7a4c;
+  --tag-good-bd:#a7d9bd; --tag-bad-bd:#e8b4ae;
+  /* structure viewer */
+  --view-1:#ffffff; --view-2:#eef1f6;
+  --wire:rgba(78,92,114,.60); --view-label:#6b7585;
+  --side-a:rgba(13,122,112,.95); --side-b:rgba(168,106,20,.95);
+  --el-Cu:#b2641f; --el-Ni:#2f6fb5; --el-Al:#6d7a8c; --el-Fe:#a24a36;
+  --el-O:#b53229; --el-Si:#5f6e87; --el-C:#434b59; --el-H:#7d8aa3;
+  --el-x:#5f6e87;
+  --mono:ui-monospace,"JetBrains Mono","SF Mono",Menlo,Consolas,monospace;
+  --sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --ease:cubic-bezier(0.16,1,0.3,1);
+}
+html.dark{
+  /* A surface ladder, not four shades of black. Contrast *ratio* compresses
+     badly down here (card against ground scores 1.16 for a step you can
+     plainly see), so these are spaced by CIE L* instead: 1.9 / 3.6 / 7.9 /
+     13.2, about 4-5 L* a step. --faint was #5a6578 and scored 3.2 on the
+     page's smallest type; this clears AA on all four surfaces. */
+  --ink:#05070c; --ink-2:#090d15; --panel:#121724; --panel-2:#1a2232;
+  --line:#232c40; --line-2:#333f5c;
+  --text:#e6e9f0; --muted:#8a94a8; --faint:#828ea5;
+  --accent:#4fd1c5; --accent-dim:#1f5a55; --on-accent:#04201e;
+  --accent-rgb:79,209,197; --ink-rgb:5,7,12;
+  --accent-glow:rgba(79,209,197,.55);
+  --glass:rgba(5,7,12,.82);
+  --seq-lo:#6fe6da; --seq-hi:#1f4a47; --heat-lo:#182a30; --heat-hi:#24665f;
+  --sel:#0b2320; --node-lit:#07211f;
+  --warn:#e0a458; --bad:#e0645a; --good:#5ec98a;
+  --tag-good-bd:#1d4a33; --tag-bad-bd:#4a2320;
+  --view-1:#0c1220; --view-2:#05070c;
+  --wire:rgba(120,136,160,.42); --view-label:#828ea5;
+  --side-a:rgba(79,209,197,.9); --side-b:rgba(224,164,88,.9);
+  --el-Cu:#d98f5a; --el-Ni:#7fb4e8; --el-Al:#b9c2d0; --el-Fe:#cf7f6e;
+  --el-O:#e0645a; --el-Si:#9aa7bd; --el-C:#6b7686; --el-H:#dfe6f2;
+  --el-x:#9aa7bd;
+}
+body{font-family:var(--sans);font-size:15px;line-height:1.55;letter-spacing:-0.01em;
+     -webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+
+/* ---------------------------------------------------------------- header */
+header{position:fixed;top:0;left:0;right:0;height:52px;z-index:60;
+  display:flex;align-items:center;gap:18px;padding:0 20px;
+  background:var(--glass);backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line)}
+.brand{font-family:var(--mono);font-size:12px;letter-spacing:.2em;text-transform:uppercase;
+  color:var(--text);white-space:nowrap}
+.brand em{font-style:normal;color:var(--accent)}
+.hstat{display:flex;gap:16px;margin-left:auto;align-items:center;flex-wrap:nowrap;overflow:hidden;
+  font-family:var(--mono);font-size:11px;letter-spacing:.08em;color:var(--muted)}
+.hstat span{white-space:nowrap}
+.themebtn{flex:none;background:transparent;color:var(--muted);border:1px solid var(--line-2);
+  border-radius:999px;padding:5px 13px;font-family:var(--mono);font-size:10px;
+  letter-spacing:.14em;text-transform:uppercase;cursor:pointer;
+  transition:color .2s var(--ease),border-color .2s var(--ease)}
+.themebtn:hover{color:var(--text);border-color:var(--accent);filter:none}
+.hstat b{color:var(--text);font-weight:500;font-variant-numeric:tabular-nums}
+.dot{width:7px;height:7px;border-radius:999px;background:var(--faint);display:inline-block;
+  margin-right:6px;vertical-align:1px}
+.dot.ok{background:var(--accent);box-shadow:0 0 10px var(--accent)}
+.dot.bad{background:var(--bad);box-shadow:0 0 10px var(--bad)}
+
+/* ------------------------------------------------------------------ home
+   Two lattices arrive from opposite sides, drift into registry and lock into
+   a coincident cell; under them, what CALM is and what it can do. */
+.home{padding:64px 28px 56px;max-width:1180px;margin:0 auto}
+#home-c{display:block;width:100%;height:clamp(200px,35svh,360px);margin-bottom:20px;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
+.eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;
+  color:var(--accent);margin-bottom:14px}
+h1{font-size:clamp(26px,3.5vw,46px);line-height:1.06;letter-spacing:-0.035em;margin:0 0 30px;
+  font-weight:600;max-width:32ch;text-wrap:balance}
+h1:focus{outline:none}
+h1 .serif{font-family:"Instrument Serif",Georgia,"Times New Roman",serif;font-style:italic;
+  font-weight:400;letter-spacing:-0.01em}
+.can{list-style:none;margin:0 0 30px;padding:0;display:grid;gap:18px 32px;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr))}
+.can a{display:block;color:var(--muted);text-decoration:none;font-size:14px;line-height:1.5;
+  border-top:1px solid var(--line-2);padding-top:12px;transition:border-color .2s var(--ease)}
+.can a b{display:block;color:var(--text);font-size:15px;font-weight:600;margin-bottom:2px}
+.can a:hover{border-color:var(--accent)}
+.can a:hover b{color:var(--accent)}
+.readouts{display:flex;gap:30px;flex-wrap:wrap;margin-top:34px;font-family:var(--mono);font-size:11px;
+  letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}
+.readouts b{display:block;font-size:21px;letter-spacing:-0.01em;color:var(--text);
+  text-transform:none;font-weight:500;font-variant-numeric:tabular-nums;margin-top:5px}
+
+/* ------------------------------------------------------------ side panel
+   The scroll moment lives here: the pipeline draws itself down the list and a
+   rider marks the stage being read. Each stage also shows what it holds now.
+   Wide screens dock it (html.side-off hides it); narrow ones open it as a
+   drawer (html.side-open). */
+.shell{max-width:1180px;margin:0 auto;padding:0 28px 140px}
+main{min-width:0}
+.sidepanel{position:fixed;top:52px;bottom:34px;left:0;width:264px;z-index:50;
+  display:flex;flex-direction:column;background:var(--ink-2);border-right:1px solid var(--line)}
+.side-ws{flex:none;padding:16px 20px 12px;font-family:var(--mono);font-size:10px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--faint)}
+.side-ws b{display:block;margin-top:3px;font-family:var(--sans);font-size:14px;font-weight:600;
+  letter-spacing:-0.01em;text-transform:none;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.side-track{position:relative;display:flex;flex-direction:column;min-height:100%;max-height:680px;padding:4px 0 10px}
+.side-track svg{position:absolute;left:0;top:0;width:52px;height:100%;overflow:visible;pointer-events:none}
+.side-track .track{stroke:var(--line-2);stroke-width:1.5;fill:none}
+.side-track .drawn{stroke:var(--accent);stroke-width:1.5;fill:none}
+.side-track .node{fill:var(--ink-2);stroke:var(--line-2);stroke-width:1.5}
+.side-track .node.lit{stroke:var(--accent)}
+.side-track .node.has{fill:var(--accent);stroke:var(--accent)}
+.side-track .rider{fill:none;stroke:var(--accent);stroke-width:1.5}
+.side-track a{flex:1 0 44px;display:flex;flex-direction:column;justify-content:center;min-width:0;
+  margin:0 10px 0 44px;padding:3px 10px;border-radius:6px;color:var(--muted);text-decoration:none;
+  transition:color .2s var(--ease),background-color .2s var(--ease)}
+.side-track a:hover{background:var(--panel-2);color:var(--text)}
+.side-track a[aria-current]{background:var(--sel);color:var(--text)}
+.side-track a span{font-size:13px;font-weight:500;line-height:1.35}
+.side-track a small{font-size:11.5px;line-height:1.35;color:var(--faint);overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.side-track a.has small{color:var(--accent)}
+.side-track a.warn small{color:var(--warn)}
+.sidebtn{flex:none}
+.side-shade{display:none}
+.stage{scroll-margin-top:52px}
+.stage h2:focus{outline:none}
+@media (min-width:1080px){
+  html:not(.side-off) .home,html:not(.side-off) .shell{margin-left:max(264px,calc((100vw + 264px - 1180px)/2))}
+  .side-off .sidepanel{display:none}
+}
+@media (max-width:1079px){
+  .sidepanel{width:min(300px,86vw);visibility:hidden;transform:translateX(-100%);
+    transition:transform .35s cubic-bezier(0.65,0,0.35,1),visibility 0s .35s}
+  .side-open .sidepanel{visibility:visible;transform:none;transition:transform .35s cubic-bezier(0.65,0,0.35,1)}
+  .side-open .side-shade{display:block;position:fixed;inset:52px 0 34px;z-index:49;background:var(--ink);opacity:.72}
+}
+
+/* --------------------------------------------------------------- stages */
+.stage{min-height:46svh;padding:56px 0 36px;border-top:1px solid var(--line)}
+.stage:first-child{border-top:none}
+.stage-n{font-family:var(--mono);font-size:11px;letter-spacing:.18em;color:var(--accent);
+  text-transform:uppercase;margin-bottom:10px}
+.stage h2{font-size:clamp(22px,3vw,34px);line-height:1.08;letter-spacing:-0.03em;
+  margin:0 0 10px;font-weight:600}
+.stage p.sub{color:var(--muted);max-width:66ch;margin:0 0 24px;font-size:14px}
+
+/* --------------------------------------------------------------- panels */
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:28px;
+  padding:22px;margin-bottom:16px}
+.panel h3{margin:0 0 14px;font-size:13px;font-family:var(--mono);letter-spacing:.14em;
+  text-transform:uppercase;color:var(--muted);font-weight:500}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.field.wide{grid-column:1/-1}
+label{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--faint)}
+input,select,textarea{background:var(--ink-2);border:1px solid var(--line-2);color:var(--text);
+  border-radius:8px;padding:9px 11px;font-size:14px;font-family:var(--sans);width:100%;
+  min-width:0;transition:border-color .2s var(--ease)}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);outline:none}
+textarea{font-family:var(--mono);font-size:12px;min-height:130px;resize:vertical}
+input[type=checkbox]{width:auto;accent-color:var(--accent)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
+button{background:var(--accent);color:var(--on-accent);border:none;border-radius:999px;
+  padding:10px 20px;font-size:13px;font-weight:600;font-family:var(--sans);cursor:pointer;
+  letter-spacing:-0.01em;transition:transform .2s var(--ease),filter .2s var(--ease)}
+button:hover:not(:disabled){filter:brightness(1.12)}
+button:active:not(:disabled){transform:translateY(1px)}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.ghost{background:transparent;color:var(--text);border:1px solid var(--line-2)}
+button.ghost:hover:not(:disabled){border-color:var(--accent);color:var(--accent);filter:none}
+button.small{padding:6px 13px;font-size:12px}
+
+/* --------------------------------------------------------------- tables */
+.tablewrap{overflow-x:auto;margin-top:14px;border-radius:12px;border:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;font-family:var(--mono);font-size:12px}
+th{background:var(--panel-2);color:var(--muted);font-weight:500;text-align:left;
+  padding:9px 12px;letter-spacing:.1em;text-transform:uppercase;font-size:10px;
+  white-space:nowrap;border-bottom:1px solid var(--line)}
+td{padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap;
+  font-variant-numeric:tabular-nums;color:var(--text)}
+tbody tr{cursor:pointer;transition:background .2s var(--ease)}
+tbody tr:hover{background:var(--panel-2)}
+tbody tr.sel{background:var(--sel)}
+tbody tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+tbody tr:last-child td{border-bottom:none}
+.group{border:1px solid var(--line);border-radius:12px;margin-top:8px;padding:0 14px}
+.group[open]{padding-bottom:14px}
+.group summary{display:flex;align-items:center;gap:14px;padding:11px 0;cursor:pointer;font-family:var(--mono);font-size:12px;list-style:none}
+.group summary::-webkit-details-marker{display:none}
+.group summary::before{content:"+";color:var(--accent);width:10px}
+.group[open] summary::before{content:"\2212"}
+.group summary>div{flex:1;min-width:0}
+.group summary small{color:var(--muted);font-size:11px}
+.group summary div small{display:block;margin-top:3px}
+.group .side{text-align:right}
+.group .tablewrap{margin-top:0}
+@media (max-width:620px){.group summary{flex-wrap:wrap;gap:6px 12px}.group summary>div{flex:1 1 80%}.group .side{padding-left:22px;text-align:left}}
+.runs td:last-child,.runs th:last-child{position:sticky;right:0;background:var(--panel)}
+.runs th:last-child{background:var(--panel-2)}
+.runs tbody tr:hover{background:none}
+@media (max-width:620px){.runs td:first-child,.runs th:first-child{display:none}}
+.runs small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
+.tag{display:inline-block;padding:1px 7px;border-radius:4px;font-size:10px;
+  letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--line-2);color:var(--muted)}
+.tag.good{color:var(--good);border-color:var(--tag-good-bd)}
+.tag.bad{color:var(--bad);border-color:var(--tag-bad-bd)}
+.tag.acc{color:var(--accent);border-color:var(--accent-dim)}
+
+/* -------------------------------------------------------------- results */
+.result{display:flex;flex-wrap:wrap;gap:1px;
+  background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;
+  margin-top:14px}
+.cell{background:var(--panel-2);padding:14px 16px;flex:1 1 150px;min-width:0}
+.cell.wide{flex:2 1 250px}
+.cell span{display:block;font-family:var(--mono);font-size:9px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--faint);margin-bottom:6px}
+.cell b{font-size:19px;font-weight:600;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;
+  word-break:break-all}
+.cell b.big{font-size:25px;color:var(--accent);word-break:normal;white-space:nowrap}
+.more{margin-top:16px}
+.more summary{cursor:pointer;color:var(--muted);font-size:13px;width:fit-content}
+.more summary:hover{color:var(--accent)}
+.more .grid{margin-top:12px}
+.ok a{color:var(--accent);margin-right:12px;overflow-wrap:anywhere}
+input[type=file]{padding:6px 8px;font-size:12px}
+.sub3{margin:18px 0 0!important}
+.hint{font-size:12px;color:var(--faint);margin-top:10px}
+.err{color:var(--bad);font-family:var(--mono);font-size:12px;margin-top:12px;
+  white-space:pre-wrap;word-break:break-word}
+
+/* -------------------------------------------------------------- viewer */
+.check{display:flex;align-items:center;gap:9px;height:38px;color:var(--muted);font-size:13px}
+.check input{width:16px;height:16px}
+canvas#view{width:100%;height:400px;display:block;border-radius:12px;
+  background:radial-gradient(ellipse at 50% 40%,var(--view-1),var(--view-2) 70%);
+  border:1px solid var(--line);cursor:grab;touch-action:none}
+canvas#view:active{cursor:grabbing}
+
+/* -------------------------------------------------------------- charts
+   SVG, so every colour here follows the theme without a repaint. */
+.chart{position:relative;margin-top:16px}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart text{font-family:var(--sans);font-size:11px;fill:var(--muted)}
+.chart text.key{fill:var(--text);font-weight:600;paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round}
+.chart .axis{stroke:var(--line-2);stroke-width:1;fill:none}
+.chart .gridl{stroke:var(--line);stroke-width:1}
+.chart .ln{stroke:var(--accent);stroke-width:2;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.chart .pt{fill:var(--accent);stroke:var(--panel);stroke-width:2}
+.chart .best{fill:none;stroke:var(--text);stroke-width:2}
+.chart .cross{stroke:var(--line-2);stroke-width:1}
+.chart-t{font-size:13px;color:var(--text);margin:0 0 8px;font-weight:600}
+.chart-s{font-size:12px;color:var(--muted);margin:0 0 10px;max-width:70ch}
+.tip{position:absolute;pointer-events:none;background:var(--panel-2);border:1px solid var(--line-2);
+  border-radius:8px;padding:7px 10px;font-size:12px;color:var(--muted);white-space:nowrap;z-index:5}
+.tip b{display:block;color:var(--text);font-size:13px}
+.ramp{display:flex;align-items:center;gap:10px;font-size:11px;color:var(--muted);margin-top:8px}
+.ramp i{height:8px;flex:0 1 180px;border-radius:4px;
+  background:linear-gradient(90deg in oklab,var(--seq-lo),var(--seq-hi))}
+.heat{display:grid;gap:2px;margin-top:6px;min-width:max-content}
+.heat .hd{font-family:var(--mono);font-size:11px;color:var(--muted);padding:6px 8px;
+  display:flex;align-items:center;justify-content:center}
+.heat button{border-radius:6px;padding:10px 8px;min-width:92px;color:var(--text);text-align:center;
+  font-weight:600;font-size:14px;border:2px solid transparent}
+.heat button small{display:block;font-weight:400;font-size:11px;color:var(--text);margin-top:2px}
+.heat button.sel{border-color:var(--text)}
+.heat button:disabled{background:var(--panel-2);opacity:1;color:var(--muted)}
+details.data{margin-top:10px;font-size:12px;color:var(--muted)}
+details.data summary{cursor:pointer}
+details.data .tablewrap{max-height:260px;overflow:auto}
+tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ok{color:var(--good);font-family:var(--mono);font-size:12px;margin-top:12px;word-break:break-all}
+.note{border:1px solid var(--line-2);border-radius:12px;padding:12px 14px;font-size:13px;
+  color:var(--muted);margin-top:14px}
+.checks{display:flex;flex-wrap:wrap;gap:6px 18px}
+.fig{background:#fff;border-radius:12px;padding:10px;margin-top:14px;border:1px solid var(--line)}
+.fig img{display:block;width:100%;height:auto}
+
+/* ------------------------------------------------------------- log tray */
+.tray{position:fixed;left:0;right:0;bottom:0;z-index:70;background:var(--ink-2);
+  border-top:1px solid var(--line);transform:translateY(calc(100% - 34px));
+  transition:transform .35s var(--ease);max-height:46svh;display:flex;flex-direction:column}
+.tray.open{transform:translateY(0)}
+.tray-bar{height:34px;display:flex;align-items:center;gap:12px;padding:0 18px;cursor:pointer;
+  font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--muted);flex:none}
+.tray-bar b{color:var(--text);font-weight:500}
+.tray pre{margin:0;padding:14px 18px;overflow:auto;font-family:var(--mono);font-size:11px;
+  line-height:1.6;color:var(--muted);white-space:pre-wrap;word-break:break-word;flex:1}
+.spin{display:inline-block;width:9px;height:9px;border-radius:999px;
+  border:1.5px solid var(--accent);border-top-color:transparent;animation:sp .7s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* ------------------------------------------------------------- reveals */
+.js .rv{opacity:0;transform:translateY(16px)}
+.rv.in{opacity:1;transform:none;transition:opacity .7s var(--ease),transform .7s var(--ease)}
+
+@media (max-width:760px){
+  .hstat span:nth-child(n+3){display:none}
+  .themebtn{padding:5px 10px;letter-spacing:.1em}
+  .brand{font-size:11px}
+}
+@media (max-width:470px){
+  /* a clipped readout looks like a bug; drop them all rather than cut one */
+  .hstat span{display:none}
+}
+@media (max-width:860px){
+  .shell{padding:0 18px 140px}
+  .home{padding:60px 18px 44px}
+  #home-c{height:clamp(176px,34vw,270px)}
+}
+
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.01ms!important;transition-duration:.01ms!important}
+  html{scroll-behavior:auto}
+  .js .rv{opacity:1;transform:none}
+}
+</style>
+</head>
+<body>
+<script>
+(function(){
+  var c = " js";
+  /* LIGHT is the default: the page opens light unless this browser has been
+     switched before. prefers-color-scheme is deliberately NOT consulted —
+     the default is a decision about this page, not about the OS. */
+  try { if (localStorage.getItem("calm-theme") === "dark") c += " dark";
+        if (localStorage.getItem("calm-side") === "off") c += " side-off"; } catch(e){}
+  document.documentElement.className += c;
+})();
+</script>
+
+<header>
+  <button class="themebtn sidebtn" id="side-btn" type="button" aria-controls="side" aria-expanded="true">Stages</button>
+  <div class="brand">CALM <em>Console</em></div>
+  <div class="hstat">
+    <span><i class="dot" id="d-calm"></i>CALM <b id="s-calm">…</b></span>
+    <span>HOST <b id="s-host">…</b></span>
+    <span>RECIPES <b id="s-recipes">…</b></span>
+    <span>PREFIXES <b id="s-prefixes">…</b></span>
+    <span>WORKSPACE <b id="s-ws">…</b></span>
+  </div>
+  <button class="themebtn" id="theme-btn" type="button">Dark</button>
+</header>
+
+<nav class="sidepanel" id="side" aria-label="Home and stages">
+  <div class="side-ws">Workspace<b id="side-ws">&hellip;</b></div>
+  <div class="side-list">
+    <!-- the scroll moment: the pipeline draws itself, a rider marks the stage -->
+    <div class="side-track" id="side-track">
+      <svg id="rail" aria-hidden="true">
+        <path class="track" id="track" d="" />
+        <path class="drawn" id="drawn" d="" />
+        <g id="nodes"></g>
+        <circle class="rider" id="rider" r="9" />
+      </svg>
+      <a href="#home"><span>Home</span><small>&nbsp;</small></a>
+      <a href="#st-material"><span>01 Materials</span><small>&nbsp;</small></a>
+      <a href="#st-potential"><span>02 Potential</span><small>&nbsp;</small></a>
+      <a href="#st-surfaces"><span>03 Surfaces</span><small>&nbsp;</small></a>
+      <a href="#st-search"><span>04 Search</span><small>&nbsp;</small></a>
+      <a href="#st-build"><span>05 Build</span><small>&nbsp;</small></a>
+      <a href="#st-refine"><span>06 Refine</span><small>&nbsp;</small></a>
+      <a href="#st-energy"><span>07 Energy</span><small>&nbsp;</small></a>
+      <a href="#st-gpu"><span>08 GPU runs</span><small>&nbsp;</small></a>
+      <a href="#st-work"><span>09 Saved work</span><small>&nbsp;</small></a>
+    </div>
+  </div>
+</nav>
+<div class="side-shade" id="side-shade"></div>
+
+<section class="home" id="home">
+  <canvas id="home-c" role="img" aria-label="Two crystal lattices slide together and lock into a shared repeating cell."></canvas>
+  <div class="eyebrow">Canonicalized affine-invariant lattice matching</div>
+  <h1>CALM matches two crystals, builds their interface, and computes the energy that <span class="serif">holds</span> it together.</h1>
+  <ul class="can">
+    <li><a href="#st-search"><b>Match</b>Finds the cells two crystal faces share, ranked by strain and size.</a></li>
+    <li><a href="#st-build"><b>Build</b>Makes a periodic interface with the strain, gap and shift you set.</a></li>
+    <li><a href="#st-refine"><b>Refine</b>Scans the gap, the sliding and the strain sharing, then relaxes the atoms.</a></li>
+    <li><a href="#st-energy"><b>Measure</b>Gives the interfacial energy in eV/Å² and J/m², and compares potentials.</a></li>
+    <li><a href="#st-potential"><b>Choose a potential</b>Runs machine-learned models, each in its own environment, or the built-in EMT.</a></li>
+    <li><a href="#st-gpu"><b>Run on a GPU</b>Sends the whole chain to a GPU node and saves what comes back.</a></li>
+  </ul>
+  <button id="b-start" type="button">Start with two crystals</button>
+  <div class="readouts">
+    <div>Worker families<b id="r-families">—</b></div>
+    <div>Worker recipes<b id="r-recipes">—</b></div>
+    <div>Checkpoints staged<b id="r-ckpt">—</b></div>
+    <div>CALM version<b id="r-version">—</b></div>
+  </div>
+</section>
+
+<div class="shell">
+  <main>
+    <!-- 1 ------------------------------------------------------------ -->
+    <section class="stage rv" id="st-material">
+      <div class="stage-n">Stage 01 — Materials</div>
+      <h2>Two crystals</h2>
+      <p class="sub">Load side A and side B. Tutorial structures ship with CALM;
+        a path or pasted POSCAR/CIF goes through ASE.</p>
+      <div class="panel">
+        <h3>Load a material</h3>
+        <div class="grid">
+          <div class="field"><label for="m-src">Source</label>
+            <select id="m-src">
+              <option value="tutorial">Tutorial structure</option>
+              <option value="file">File on this machine</option>
+              <option value="text">Paste POSCAR / CIF</option>
+              <option value="mp">Materials Project</option>
+            </select></div>
+          <div class="field" id="f-tut"><label for="m-name">Structure</label>
+            <select id="m-name"><option value="cu">cu</option><option value="ni">ni</option></select></div>
+          <div class="field" id="f-path" style="display:none"><label for="m-path">Path</label>
+            <input id="m-path" placeholder="/p/lustre5/…/POSCAR" /></div>
+          <div class="field"><label for="m-label">Label</label>
+            <input id="m-label" placeholder="optional" /></div>
+        </div>
+        <div id="f-mp" style="display:none;margin-top:14px">
+          <div class="grid"><div class="field"><label for="m-mp">Formula or id</label><input id="m-mp" placeholder="MnO2 or mp-149" /></div></div>
+          <div class="row"><button id="b-mp" class="ghost">Search Materials Project</button></div>
+          <div class="hint" id="h-mp"></div>
+          <div id="t-mp"></div>
+        </div>
+        <div class="field" id="f-text" style="display:none;margin-top:14px">
+          <label for="m-text">Structure text</label>
+          <textarea id="m-text" spellcheck="false" placeholder="paste POSCAR or CIF"></textarea>
+          <label for="m-fmt" style="margin-top:8px">ASE format</label>
+          <select id="m-fmt"><option value="vasp">vasp</option><option value="cif">cif</option>
+            <option value="xyz">xyz</option><option value="">auto</option></select>
+        </div>
+        <div class="row">
+          <button id="b-mat-a">Load as side A</button>
+          <button id="b-mat-b" class="ghost">Load as side B</button>
+        </div>
+        <div class="err" id="e-mat"></div>
+        <div class="result" id="r-mat" style="display:none"></div>
+      </div>
+    </section>
+
+    <!-- 5 ------------------------------------------------------------ -->
+    <section class="stage rv" id="st-potential">
+      <div class="stage-n">Stage 02 — Potential</div>
+      <h2>Attach a calculator</h2>
+      <p class="sub">ASE/EMT runs in-process and answers instantly. Any other family
+        launches an isolated worker in its own prefix; the first call pays the import.</p>
+      <div class="panel">
+        <h3>Register a potential</h3>
+        <div class="grid">
+          <div class="field wide"><label for="p-ready">Checked model, CPU</label><select id="p-ready"></select></div>
+          <div class="field"><label for="p-family">Family</label><select id="p-family"></select></div>
+          <div class="field" id="f-prefix"><label for="p-prefix">Worker prefix</label><select id="p-prefix"></select></div>
+          <div class="field" id="f-ckpt"><label for="p-ckpt">Checkpoint</label><select id="p-ckpt"></select></div>
+          <div class="field" id="f-own" style="display:none"><label for="p-own">Path to your model</label>
+            <input id="p-own" placeholder="/p/lustre5/…/my-model.pt" /></div>
+          <div class="field" id="f-device"><label for="p-device">Device</label>
+            <select id="p-device"><option value="cpu">cpu</option><option value="cuda">cuda</option><option value="mps">mps</option></select></div>
+          <div class="field" id="f-dtype"><label for="p-dtype">dtype</label>
+            <select id="p-dtype"><option value="float32">float32</option><option value="float64">float64</option></select></div>
+          <div class="field" id="f-head"><label for="p-head" id="l-head">Head</label><input id="p-head" placeholder="default" /></div>
+        </div>
+        <div class="hint" id="h-fixed" style="display:none">CALM accepts only published files in this family (CHGNet 0.3.0; SevenNet-0, l3i5, Omni and Omni-i12), so your own model will not load. The Omni files need a training set, such as mpa or matpes_r2scan.</div>
+        <details class="more" id="f-up"><summary>Send a model file from this computer</summary>
+          <div class="grid"><div class="field"><label for="p-file">Model file, up to 4 GB</label><input id="p-file" type="file" /></div></div>
+          <div class="row"><button id="b-up" class="ghost">Send to the cluster</button></div>
+          <div class="hint" id="h-up">A model file can run code when it is loaded. Send only files you trust.</div>
+        </details>
+        <div class="row"><button id="b-pot">Register potential</button></div>
+        <div class="hint">Registration launches the worker and hashes the checkpoint,
+          so the first one on a cold prefix can take a minute. Watch the tray below.</div>
+        <div class="err" id="e-pot"></div>
+        <div class="result" id="r-pot" style="display:none"></div>
+      </div>
+      <div class="panel">
+        <h3>Optimise both bulks</h3>
+        <p class="chart-s">A crystal loaded from elsewhere has that source's lattice constant, not
+          this potential's. Skip this and the difference ends up in the strain and the energy.
+          Registry and strain partition will not run without it.</p>
+        <div class="grid">
+          <div class="field"><label for="o-fmax">fmax (eV/Å)</label><input id="o-fmax" type="number" value="0.001" step="0.001" min="0.0001" /></div>
+          <div class="field"><label for="o-steps">Max steps</label><input id="o-steps" type="number" value="500" min="1" /></div>
+        </div>
+        <details class="more"><summary>More settings</summary><div class="grid"><div class="field"><label for="o-opt">Optimiser</label><select id="o-opt"><option>BFGS</option><option>LBFGS</option><option>FIRE</option></select></div><div class="field"><label for="o-cell">Lattice</label><span class="check"><input id="o-cell" type="checkbox" checked /><span>also optimise the cell</span></span></div></div></details>
+        <div class="row"><button id="b-opt">Optimise A and B</button></div>
+        <div class="err" id="e-opt"></div>
+        <div class="result" id="r-opt" style="display:none"></div>
+      </div>
+    </section>
+
+    <!-- 2 ------------------------------------------------------------ -->
+    <section class="stage rv" id="st-surfaces">
+      <div class="stage-n">Stage 03 — Surfaces</div>
+      <h2>Cut the terminations</h2>
+      <p class="sub">CALM enumerates every distinct decorated termination for the
+        Miller index. Pick one per side; they feed the search as ordered snapshots.</p>
+      <div class="panel">
+        <h3>Generate surfaces</h3>
+        <div class="grid">
+          <div class="field"><label for="s-miller-a">Miller A</label><input id="s-miller-a" value="1 1 1" /></div>
+          <div class="field"><label for="s-miller-b">Miller B</label><input id="s-miller-b" value="1 1 1" /></div>
+          <div class="field"><label for="s-layers">Layers</label><input id="s-layers" type="number" value="4" min="1" /></div>
+          <div class="field"><label for="s-thick">Or thickness (Å)</label><input id="s-thick" type="number" step="any" value="" placeholder="use layers" min="0"/></div>
+          <div class="field"><label for="s-vacuum">Vacuum (Å)</label><input id="s-vacuum" type="number" value="0" step="0.5" /></div>
+        </div>
+        <div class="row"><button id="b-surf">Generate both sides</button>
+          <button id="b-thick" class="ghost">Preview thickness</button></div>
+        <div id="t-thick"></div>
+        <div class="err" id="e-surf"></div>
+        <div id="t-surf-a"></div>
+        <div id="t-surf-b"></div>
+      </div>
+      <div class="panel">
+        <h3>Or sweep the orientations</h3>
+        <p class="chart-s">Search every pairing of these faces with the settings in stage 04. Separate
+          faces with a semicolon; 36 pairs at most.</p>
+        <div class="grid">
+          <div class="field"><label for="w-a">Faces of A</label><input id="w-a" value="1 1 1; 1 0 0; 1 1 0" /></div>
+          <div class="field"><label for="w-b">Faces of B</label><input id="w-b" value="1 1 1; 1 0 0; 1 1 0" /></div>
+        </div>
+        <div class="row"><button id="b-sweep" class="ghost">Sweep orientations</button></div>
+        <div class="err" id="e-sweep"></div>
+        <div class="chart" id="c-sweep"></div>
+      </div>
+    </section>
+
+    <!-- 3 ------------------------------------------------------------ -->
+    <section class="stage rv" id="st-search">
+      <div class="stage-n">Stage 04 — Search</div>
+      <h2>Coincident cells</h2>
+      <p class="sub">The coupled-v2 kernel enumerates supercell correspondences and
+        ranks them by strain and size. Click a row to choose the candidate to build.</p>
+      <div class="panel">
+        <h3>Search settings</h3>
+        <div class="grid">
+          <div class="field"><label for="q-strain">Max principal strain</label><input id="q-strain" type="number" value="0.1" step="0.01" min="0" /></div>
+          <div class="field"><label for="q-atoms">Max atoms</label><input id="q-atoms" type="number" value="400" min="1" /></div>
+          <div class="field"><label for="q-index">Max supercell index</label><input id="q-index" type="number" value="12" min="1" /></div>
+          <div class="field"><label for="q-cands">Max candidates</label><input id="q-cands" type="number" value="25" min="1" /></div>
+          <div class="field"><label for="q-weight">Mismatch weight</label><input id="q-weight" type="number" value="0.5" step="0.1" min="0" max="1" /></div>
+        </div>
+        <details class="more"><summary>More settings</summary><div class="grid"><div class="field"><label for="q-cond">Max cell condition</label><input id="q-cond" type="number" step="any" value="" placeholder="1e6" /></div><div class="field"><label for="q-sym">Surface symmetry</label><select id="q-sym"><option value="">discover (default)</option><option value="identity_only">identity only</option></select></div><div class="field"><label for="q-prec">Symmetry precision</label><input id="q-prec" type="number" step="any" value="" placeholder="1e-5" /></div><div class="field"><label for="q-ang">Angle tolerance</label><input id="q-ang" type="number" step="any" value="" placeholder="1e-8" /></div><div class="field"><label for="q-met">Metric tolerance</label><input id="q-met" type="number" step="any" value="" placeholder="1e-5" /></div></div></details>
+        <div class="row"><button id="b-search">Search interfaces</button></div>
+        <div class="err" id="e-search"></div>
+        <div class="result" id="r-search" style="display:none"></div>
+        <div id="t-cands"></div>
+      </div>
+    </section>
+
+    <!-- 4 ------------------------------------------------------------ -->
+    <section class="stage rv" id="st-build">
+      <div class="stage-n">Stage 05 — Build</div>
+      <h2>Make the contact</h2>
+      <p class="sub">Partition the strain between the sides, set the gap, and build
+        the periodic interface. Drag the viewer to turn it.</p>
+      <div class="panel">
+        <h3>Build settings</h3>
+        <div class="grid">
+          <div class="field"><label for="b-part">Strain partition</label>
+            <select id="b-part"><option value="both">both</option><option value="a">a</option><option value="b">b</option></select></div>
+          <div class="field"><label for="b-alpha">Alpha</label><input id="b-alpha" type="number" value="0.5" step="0.05" min="0" max="1" /></div>
+          <div class="field"><label for="b-gap">Gap (Å)</label><input id="b-gap" type="number" value="1.5" step="0.1" /></div>
+          <div class="field"><label for="b-pgap">Second gap (Å)</label><input id="b-pgap" type="number" step="any" value="" placeholder="same as gap" /></div><div class="field"><label for="b-sa">Shift a (0–1)</label><input id="b-sa" type="number" step="any" value="" placeholder="0" /></div><div class="field"><label for="b-sb">Shift b (0–1)</label><input id="b-sb" type="number" step="any" value="" placeholder="0" /></div>
+        </div>
+        <div class="hint">The cell holds two contacts. Each gap sets the distance at one of them, and with it
+          the height of the cell, which no later step changes.</div>
+        <div class="row"><button id="b-build">Build interface</button>
+          <button id="b-export" class="ghost">Export POSCAR</button>
+          <button id="b-chk" class="ghost">Check exported files</button></div>
+        <div id="t-chk"></div>
+        <div class="err" id="e-build"></div>
+        <div class="ok" id="k-build"></div>
+        <div class="result" id="r-build" style="display:none"></div>
+        <div class="note" id="n-near" style="display:none"></div>
+      </div>
+      <div class="panel" id="p-view" style="display:none">
+        <h3>Structure <span id="view-hint" style="text-transform:none;letter-spacing:0;color:var(--faint)">— drag to rotate, scroll to zoom</span></h3>
+        <canvas id="view"></canvas>
+        <div class="row"><button id="b-face" class="ghost small">Reset view</button></div>
+      </div>
+    </section>
+
+    <!-- 6 ------------------------------------------------------------ -->
+    <section class="stage rv" id="st-refine">
+      <div class="stage-n">Stage 06 — Refine</div>
+      <h2>Settle the contact</h2>
+      <p class="sub">Slide the sides against each other, share the strain, then relax the
+        atoms. Registry and strain partition need both bulks optimised with the potential
+        you are using. Each step makes its best structure the current interface.</p>
+      <div class="panel">
+        <h3>Gap scan</h3>
+        <p class="chart-s">Rebuilds the current contact at several gaps and compares their energies.
+          Of the gaps that converged and have no crowded atoms, the one with the lowest energy becomes the current interface.</p>
+        <div class="grid">
+          <div class="field"><label for="z-gaps">Gaps to try (Å)</label><input id="z-gaps" value="1.4 1.6 1.8 2.0 2.2 2.4 2.6" /></div><div class="field"><label for="z-pgap">Second gap (Å)</label><input id="z-pgap" type="number" step="any" value="" placeholder="same as gap" /></div><div class="field"><label for="z-relax">At each gap</label><span class="check"><input id="z-relax" type="checkbox" /><span>relax the atoms</span></span></div>
+        </div>
+        <div class="hint">Relaxing uses the force limit and steps from the relaxation panel below, once per gap, so it takes much longer.</div>
+        <div class="row"><button id="b-gapscan">Scan gaps</button></div>
+        <div class="err" id="e-gap"></div>
+        <div class="chart" id="c-gap"></div>
+      </div>
+      <div class="panel">
+        <h3>Registry</h3>
+        <div class="grid">
+          <div class="field"><label for="g-steps">Monte Carlo steps</label><input id="g-steps" type="number" value="150" min="1" max="2000" /></div>
+          <div class="field"><label for="g-seed">Seed</label><input id="g-seed" type="number" value="1" /></div>
+          <div class="field"><label for="g-step">Step size</label><input id="g-step" type="number" step="any" value="" placeholder="0.08" min="0"/></div>
+        </div>
+        <div class="row"><button id="b-reg">Search registry</button></div>
+        <div class="err" id="e-reg"></div>
+        <div class="chart" id="c-reg"></div>
+      </div>
+      <div class="panel">
+        <h3>Strain partition</h3>
+        <div class="grid">
+          <div class="field"><label for="a-points">Alpha samples</label><input id="a-points" type="number" value="9" min="3" max="21" /></div>
+        </div>
+        <div class="row"><button id="b-part-scan">Scan alpha</button></div>
+        <div class="err" id="e-part"></div>
+        <div class="chart" id="c-part"></div>
+      </div>
+      <div class="panel">
+        <h3>Relaxation</h3>
+        <div class="grid">
+          <div class="field"><label for="x-fmax">fmax (eV/Å)</label><input id="x-fmax" type="number" value="0.05" step="0.01" min="0.0001" /></div>
+          <div class="field"><label for="x-steps">Max steps</label><input id="x-steps" type="number" value="200" min="1" /></div>
+          <div class="field"><label for="x-cell">Relax cell</label>
+            <span class="check"><input id="x-cell" type="checkbox" /><span>also relax the cell</span></span></div>
+        </div>
+        <div class="row"><button id="b-relax" class="ghost">Relax interface</button></div>
+        <div class="err" id="e-relax"></div>
+        <div class="result" id="r-relax" style="display:none"></div>
+      </div>
+    </section>
+
+    <!-- 6 ------------------------------------------------------------ -->
+    <section class="stage rv" id="st-energy">
+      <div class="stage-n">Stage 07 — Energy</div>
+      <h2>The number</h2>
+      <p class="sub">A single point gives the raw total energy. A convention adds the
+        reference process and the contact count, and returns the interfacial energy
+        in eV/Å² and J/m².</p>
+      <div class="panel">
+        <h3>Evaluate</h3>
+        <div class="grid">
+          <div class="field"><label for="e-formula">Convention</label><select id="e-formula"></select></div>
+          <div class="field"><label for="e-nint">Interfaces in cell</label><input id="e-nint" type="number" value="2" min="1" /></div>
+        </div>
+        <details class="more"><summary>More settings</summary><div class="grid"><div class="field"><label for="e-vac">Vacuum by each slab (Å)</label><input id="e-vac" type="number" step="any" value="" placeholder="10" /></div><div class="field"><label for="e-fmax">Slab fmax (eV/Å)</label><input id="e-fmax" type="number" step="any" value="" placeholder="0.05" /></div><div class="field"><label for="e-steps">Slab max steps</label><input id="e-steps" type="number" step="any" value="" placeholder="500" /></div></div></details>
+        <div class="hint">Work of adhesion relaxes the free surfaces too, so it needs a relaxed
+          interface from stage 06, with its cell held fixed.</div>
+        <div class="row">
+          <button id="b-energy" class="ghost">Single point</button>
+          <button id="b-adh">Derive interfacial energy</button>
+        </div>
+        <div class="note" id="n-mix" style="display:none"></div>
+        <div class="note" id="n-near2" style="display:none"></div>
+        <div class="err" id="e-energy"></div>
+        <div class="result" id="r-energy" style="display:none"></div>
+      </div>
+      <div class="panel">
+        <h3>Your own energies</h3>
+        <p class="chart-s">For energies from DFT or another code. Write the three structures, run them
+          with the same settings, then enter the total energies. The slabs are the two sides exactly as
+          they sit in the interface.</p>
+        <div class="grid">
+          <div class="field"><label for="w-vac">Vacuum by each slab (Å)</label><input id="w-vac" type="number" step="any" value="" placeholder="10" /></div><div class="field"><label for="w-int">Interface energy (eV)</label><input id="w-int" type="number" step="any" value="" placeholder="" /></div><div class="field"><label for="w-ea">Slab A energy (eV)</label><input id="w-ea" type="number" step="any" value="" placeholder="" /></div><div class="field"><label for="w-eb">Slab B energy (eV)</label><input id="w-eb" type="number" step="any" value="" placeholder="" /></div><div class="field"><label for="w-src">Where they come from</label><input id="w-src" placeholder="e.g. VASP PBE+U, 520 eV" maxlength="120" /></div>
+        </div>
+        <div class="row"><button id="b-refs" class="ghost">Write the structures</button>
+          <button id="b-own">Work out the energy</button></div>
+        <div class="err" id="e-own"></div>
+        <div class="ok" id="k-own"></div>
+      </div>
+      <div class="panel">
+        <h3>Compare potentials</h3>
+        <p class="chart-s">The same convention on the same fixed atoms, once per potential. Use an
+          interface built from crystals that were not optimised: CALM refuses to pair one
+          potential's bulks with another's energies. It checks how the potentials differ on
+          one geometry, not what each would predict from its own lattice.</p>
+        <div class="checks" id="cmp-list"></div>
+        <div class="row"><button id="b-cmp" class="ghost">Compare</button></div>
+        <div class="err" id="e-cmp"></div>
+        <div id="c-cmp"></div>
+      </div>
+    </section>
+
+    <!-- 8 ------------------------------------------------------------ -->
+    <section class="stage rv" id="st-gpu">
+      <div class="stage-n">Stage 08 — GPU</div>
+      <h2>The whole chain on a GPU node</h2>
+      <p class="sub">One Flux job takes both crystals from stage 01 through every stage with one
+        potential, starting from its own lattice constants. Keep working, or close the page, while it waits.</p>
+      <div class="panel">
+        <h3>Submit a run</h3>
+        <div class="grid">
+          <div class="field"><label for="u-pot">GPU potential</label><select id="u-pot"></select></div>
+          <div class="field"><label for="u-min">Time limit (min)</label><input id="u-min" type="number" value="30" min="5" max="60" /></div>
+        </div>
+        <div class="grid" id="f-gown" style="display:none;margin-top:14px">
+          <div class="field"><label for="u-fam">Model type</label><select id="u-fam"></select></div><div class="field"><label for="u-model">Path to your model</label><input id="u-model" list="u-known" placeholder="/p/lustre5/…/my-model.pt" /><datalist id="u-known"></datalist></div><div class="field"><label for="u-dtype">dtype</label><select id="u-dtype"><option>float32</option><option>float64</option></select></div><div class="field" id="f-uhead"><label for="u-head" id="l-uhead">Head</label><input id="u-head" /></div>
+        </div>
+        <div class="checks" style="margin-top:14px">
+          <label class="check"><input id="u-gap" type="checkbox" /><span>Gap scan</span></label>
+          <label class="check"><input id="u-part" type="checkbox" checked /><span>Strain partition</span></label>
+          <label class="check"><input id="u-reg" type="checkbox" checked /><span>Registry</span></label>
+          <label class="check"><input id="u-relax" type="checkbox" checked /><span>Relax</span></label>
+        </div>
+        <div class="hint">Every other setting comes from the fields in stages 02 to 07. The run builds
+          the top-ranked candidate of its own search, not the row chosen in stage 04. It uses the
+          terminations chosen in stage 03, the gaps and shift in stage 05, and the scan settings in stage 06.</div>
+        <div class="row"><button id="b-gpu">Submit to one node</button></div>
+        <div class="hint" id="u-nodes"></div>
+        <div class="err" id="e-gpu"></div>
+        <div class="ok" id="k-gpu"></div>
+      </div>
+      <div class="panel">
+        <h3>Runs in this workspace</h3>
+        <p class="chart-s">Each potential used its own optimised crystals, so these rows compare what
+          the potentials predict, not how they score one shared geometry. Compare only rows with the same faces, terminations and gap.</p>
+        <div id="t-gpu"></div>
+      </div>
+    </section>
+
+    <!-- 9 ------------------------------------------------------------ -->
+    <section class="stage rv" id="st-work">
+      <div class="stage-n">Stage 09 — Workspace</div>
+      <h2>Everything you have made</h2>
+      <p class="sub">Work is saved as it is made and survives a restart. Choose a row to make
+        it current again.</p>
+      <div class="panel">
+        <h3>Workspace</h3>
+        <div class="grid">
+          <div class="field"><label for="w-name">Open</label><select id="w-name"></select></div>
+          <div class="field"><label for="w-new">Or start a new one</label><input id="w-new" placeholder="e.g. cu-ni-111" maxlength="48" /></div>
+        </div>
+        <div class="row"><button id="b-ws">Open workspace</button>
+          <button id="b-man" class="ghost">Write manifest</button>
+          <button id="b-vman" class="ghost">Check manifests</button></div>
+        <div class="row"><button id="b-fig" class="ghost">CALM figure of selected row</button>
+          <button id="b-trace" class="ghost">History of selected row</button>
+          <button id="b-del" class="ghost">Delete selected row</button></div>
+        <div class="hint" id="w-path"></div>
+        <div class="err" id="e-ws"></div>
+        <div class="ok" id="k-ws"></div>
+        <div id="t-ws"></div>
+        <div id="w-fig"></div>
+      </div>
+      <div class="panel">
+        <h3>Delete a workspace</h3>
+        <p class="chart-s">It moves to the bin, where it stays until you empty it. The open workspace cannot be deleted.</p>
+        <div class="grid"><div class="field"><label for="d-name">Workspace</label><select id="d-name"></select></div><div class="field"><label for="d-type">Type its name to confirm</label><input id="d-type" autocomplete="off" /></div></div>
+        <div class="row"><button id="b-dws" class="ghost">Delete workspace</button>
+          <button id="b-bin" class="ghost">Empty the bin</button></div>
+        <div class="hint" id="h-bin"></div>
+        <div class="err" id="e-dws"></div>
+        <div class="ok" id="k-dws"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="tray" id="tray">
+  <div class="tray-bar" id="tray-bar">
+    <span id="tray-icon" class="dot"></span>
+    <span>Job log — <b id="tray-name">idle</b></span>
+    <span id="tray-time" style="margin-left:auto"></span>
+  </div>
+  <pre id="tray-log">No job has run yet.</pre>
+</div>
+
+<script>
+"use strict";
+/* ======================================================================
+   state
+   ====================================================================== */
+const S = {
+  env:null, matA:null, matB:null, surfA:null, surfB:null,
+  idxA:0, idxB:0, search:null, sweep:null, cand:0, iface:null, pot:null, struct:null
+};
+const $ = s => document.querySelector(s);
+const el = (t,c,x) => { const n=document.createElement(t); if(c)n.className=c;
+  if(x!==undefined)n.textContent=x; return n; };
+const fmt = (v,d=6) => (v===null||v===undefined||Number.isNaN(v)) ? "—"
+  : (Number(v)===0||Math.abs(v)>=1e-4&&Math.abs(v)<1e6 ? Number(v).toFixed(d) : Number(v).toExponential(4));
+
+/* ======================================================================
+   api — every action is a job; we poll it and stream its log to the tray
+   ====================================================================== */
+async function getJSON(u){ const r = await fetch(u); const j = await r.json();
+  if(!r.ok) throw new Error(j.error || "The server answered "+r.status); return j; }
+
+function trayShow(name, running){
+  $("#tray-name").textContent = name;
+  $("#tray-icon").className = running ? "spin" : "dot ok";
+}
+/* Every change to the inputs moves this on. A job that started before the change
+   finishes on the console and is saved, but is not drawn as if it belonged to
+   what the page shows now. */
+let EPOCH = 0;
+async function run(action, body, label){
+  const epoch = EPOCH;
+  trayShow(label||action, true);
+  $("#tray-log").textContent = "starting " + action + "…";
+  let started;
+  try {
+    const r = await fetch("/api/action/"+action, {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify(action === "workspace" || !WS ? (body||{}) : {...(body||{}), _ws:WS})
+    });
+    started = await r.json();
+  } catch(e){
+    trayShow((label||action)+" not sent", false); $("#tray-icon").className = "dot bad";
+    throw new Error("The console is not answering. Check the tunnel, or open the link from its latest start.");
+  }
+  if(started.error){ trayShow((label||action)+" refused", false); $("#tray-icon").className = "dot bad"; throw new Error(started.error); }
+  const jid = started.job;
+  for(;;){
+    await new Promise(z=>setTimeout(z,280));
+    const j = await getJSON("/api/job/"+jid);
+    const t = (j.elapsed||0).toFixed(1)+"s";
+    $("#tray-time").textContent = t;
+    if(j.log) $("#tray-log").textContent = j.log;
+    if(j.status === "done"){
+      trayShow((label||action)+" ✓ "+t, false);
+      if(!j.log) $("#tray-log").textContent = "(no output) finished in "+t;
+      if(epoch !== EPOCH) throw new Error("The inputs changed while this ran, so its result is not shown here. Anything it saved is in stage 09.");
+      return j.result;
+    }
+    if(j.status === "failed"){
+      trayShow((label||action)+" failed", false);
+      $("#tray-icon").className = "dot bad";
+      $("#tray-log").textContent = (j.log||"") + "\n" + (j.error||"");
+      throw new Error(j.error || "job failed");
+    }
+  }
+}
+function busy(btn, on){ btn.disabled = on; btn.dataset.t = btn.dataset.t||btn.textContent;
+  btn.textContent = on ? "Working…" : btn.dataset.t; }
+async function guard(btn, errSel, fn){
+  $(errSel).textContent = "";
+  busy(btn, true);
+  try { await fn(); }
+  catch(e){ $(errSel).textContent = e.message || String(e); }
+  finally { busy(btn, false); if(document.activeElement === document.body && btn.isConnected) btn.focus({preventScroll:true}); }
+}
+
+/* ======================================================================
+   status
+   ====================================================================== */
+async function loadStatus(){
+  const e = await getJSON("/api/status");
+  S.env = e;
+  const ok = !!e.calm_version;
+  $("#d-calm").className = "dot " + (ok ? "ok" : "bad");
+  $("#s-calm").textContent = e.calm_version || "absent";
+  $("#s-host").textContent = e.host || "—";
+  $("#s-recipes").textContent = e.recipes.length;
+  $("#s-prefixes").textContent = e.prefixes.length;
+  $("#r-families").textContent = e.families.length;
+  $("#r-recipes").textContent = e.recipes.length;
+  $("#r-ckpt").textContent = e.checkpoints.length;
+  $("#r-version").textContent = e.calm_version || "—";
+
+  const fam = $("#p-family"); fam.innerHTML = "";
+  (e.families.length ? e.families : ["ase"]).forEach(f =>
+    fam.appendChild(new Option(f, f)));
+  fam.value = "ase";
+  const rd = $("#p-ready"); rd.innerHTML = ""; rd.appendChild(new Option("Choose, or fill in below", ""));
+  S.ready = e.ready || []; S.ready.forEach(r => rd.appendChild(new Option(r.name, r.key)));
+  const pre = $("#p-prefix"); pre.innerHTML = "";
+  e.prefixes.forEach(p => pre.appendChild(new Option(p.name, p.path)));
+  const ck = $("#p-ckpt"); ck.innerHTML = "";
+  ck.appendChild(new Option("(none)", ""));
+  ck.appendChild(new Option("Another file, by path", "own"));
+  e.checkpoints.forEach(c => ck.appendChild(new Option(c.name, c.path)));
+  const kn = $("#u-known"); kn.innerHTML = "";
+  e.checkpoints.forEach(c => { const o = new Option(c.name); o.value = c.path; kn.appendChild(o); });
+  $("#b-mp").disabled = !e.materials_project;
+  $("#h-mp").textContent = e.materials_project ? "Sends the formula or id you type to materialsproject.org, using your key."
+    : "Needs your Materials Project key. Set MP_API_KEY on the cluster, then start the console again.";
+  const cv = $("#e-formula"); cv.innerHTML = "";
+  e.conventions.forEach(c => cv.appendChild(new Option(c.replace(/_/g," "), c)));
+  const tut = $("#m-name"); tut.innerHTML = "";
+  (e.tutorial_structures||["cu","ni"]).forEach(t => tut.appendChild(new Option(t, t)));
+  togglePotFields();
+  if(e.calm_import_error) $("#e-mat").textContent = e.calm_import_error;
+}
+
+/* ======================================================================
+   shared drawing helpers — all text goes in as text, never as markup
+   ====================================================================== */
+function cells(sel, pairs, big){
+  const box = $(sel); box.style.display = ""; box.innerHTML = "";
+  if(big){
+    const c = el("div","cell wide"); c.appendChild(el("span",null,big[0]));
+    c.appendChild(el("b","big",big[1])); box.appendChild(c);
+  }
+  pairs.forEach(([k,v]) => { const c = el("div","cell"); c.appendChild(el("span",null,k));
+    c.appendChild(el("b",null,String(v))); box.appendChild(c); });
+}
+function table(heads, rows, opt={}){
+  const tw = el("div","tablewrap"), t = el("table"), th = el("thead"), hr = el("tr"), tb = el("tbody");
+  heads.forEach(h => { const c = el("th",null,h); c.scope = "col"; hr.appendChild(c); });
+  th.appendChild(hr); t.appendChild(th);
+  rows.forEach((r,i) => {
+    const tr = el("tr");
+    r.forEach(v => { const td = el("td"); v instanceof Node ? td.appendChild(v) : td.textContent = v ?? "—"; tr.appendChild(td); });
+    if(opt.pick){
+      tr.tabIndex = 0;
+      const go = () => { [...tb.children].forEach(x => { x.classList.remove("sel"); x.removeAttribute("aria-selected"); });
+        tr.classList.add("sel"); tr.setAttribute("aria-selected","true"); opt.pick(i); };
+      tr.addEventListener("click", go);
+      tr.addEventListener("keydown", ev => { if(ev.key==="Enter"||ev.key===" "){ ev.preventDefault(); go(); } });
+      if(i === opt.sel){ tr.classList.add("sel"); tr.setAttribute("aria-selected","true"); }
+    } else tr.style.cursor = "default";
+    tb.appendChild(tr);
+  });
+  t.appendChild(tb); tw.appendChild(t); return tw;
+}
+/* A blank field means "let CALM decide", which is not the same as zero. */
+const fieldName = e => { const l = document.querySelector(`label[for="${e.id}"]`); return l ? l.textContent.trim() : e.id; };
+function num(i){ const e = $(i), t = e.value.trim(), x = +t;
+  const bad = m => { try { e.closest("details") && (e.closest("details").open = true); e.focus(); } catch(_){} throw new Error(`${fieldName(e)}: ${m}`); };
+  if(t === "" || !Number.isFinite(x)) bad("give a number first");
+  if(e.min !== "" && x < +e.min) bad("must be at least "+e.min);
+  if(e.max !== "" && x > +e.max) bad("must be at most "+e.max);
+  return x; }
+const opt = i => $(i).value.trim() === "" ? null : num(i);
+function wrote(sel, r, note){
+  const k = $(sel); k.innerHTML = ""; k.append(note || "Written. Download: ");
+  r.files.forEach(f => { const a = el("a",null,f); a.href = "/api/download/"+encodeURIComponent(f); a.download = f; k.append(a, " "); });
+}
+const tag = (x,c) => el("span","tag "+(c||""),x);
+const hkl = m => (m||[]).join(" ");
+const clean = (...ids) => ids.forEach(i => { const n = $(i); n.innerHTML = ""; if(n.classList.contains("result")) n.style.display = "none"; });
+
+/* A change upstream makes everything below it out of date. Clear it, so an old
+   interface can never be read as belonging to a new crystal. */
+const ORDER = ["surf","search","iface"];
+function invalidate(from){
+  EPOCH++;
+  document.querySelectorAll(".err").forEach(n => { n.textContent = ""; });
+  const at = ORDER.indexOf(from);
+  if(at <= 0){ S.surfA = S.surfB = S.sweep = null; S.idxA = S.idxB = 0; clean("#t-surf-a","#t-surf-b","#c-sweep"); }
+  if(at <= 1){ S.search = null; S.cand = 0; clean("#r-search","#t-cands"); }
+  if(at <= 2){ S.iface = S.struct = null; clean("#r-build"); nearNote(); $("#p-view").style.display = "none"; }
+  clean("#c-gap","#c-reg","#c-part","#r-relax","#t-chk","#r-energy","#c-cmp","#k-build","#k-own","#t-thick");
+}
+/* Another potential: every number worked out with the old one goes. */
+function newPotential(){ EPOCH++; clean("#c-gap","#c-reg","#c-part","#r-relax","#r-energy","#c-cmp","#r-opt"); }
+
+/* ======================================================================
+   stage 1 — materials
+   ====================================================================== */
+$("#m-src").addEventListener("change", () => {
+  const v = $("#m-src").value;
+  $("#f-tut").style.display  = v === "tutorial" ? "" : "none";
+  $("#f-path").style.display = v === "file" ? "" : "none";
+  $("#f-text").style.display = v === "text" ? "" : "none";
+  $("#f-mp").style.display = v === "mp" ? "" : "none";
+});
+let MP = null;
+$("#b-mp").addEventListener("click", e => guard(e.target, "#e-mat", async () => {
+  MP = null; const host = $("#t-mp"); host.innerHTML = "";
+  const {rows} = await run("mp_search", {query:$("#m-mp").value}, "Materials Project search");
+  if(!rows.length) return host.appendChild(el("p","hint","Materials Project has no entry for that."));
+  host.appendChild(table(["Id","Formula","Space group","Atoms","Above hull eV/atom","Seen in experiment"],
+    rows.map(x => [x.id, x.formula, x.space_group, x.nsites, x.above_hull === null ? "—" : fmt(x.above_hull,3), x.observed ? "yes" : "no"]),
+    {pick:i => { MP = rows[i].id; }}));
+}));
+$("#m-mp").addEventListener("keydown", ev => { if(ev.key === "Enter") $("#b-mp").click(); });
+function matBody(){
+  const v = $("#m-src").value;
+  const b = { source:v, label: $("#m-label").value || null };
+  if(v === "tutorial") b.name = $("#m-name").value;
+  if(v === "mp"){ if(!MP) throw new Error("Search, then choose a row first"); b.mp_id = MP; }
+  if(v === "file") b.path = $("#m-path").value;
+  if(v === "text"){ b.text = $("#m-text").value; b.format = $("#m-fmt").value; }
+  return b;
+}
+function drawMaterials(){
+  cells("#r-mat", [["Side A", S.matA], ["Side B", S.matB]].map(([k,m]) =>
+    [k, m ? `${m.meta.formula} · ${m.meta.n_atoms} atoms` + (m.meta.optimised_with ? " · optimised" : "") : "not loaded"]));
+}
+function setMaterial(side, m){ S["mat"+side] = m; invalidate("surf"); drawMaterials(); remember(); }
+["A","B"].forEach(side => $("#b-mat-"+side.toLowerCase()).addEventListener("click", e =>
+  guard(e.target, "#e-mat", async () => {
+    setMaterial(side, await run("material", matBody(), "load side "+side)); clean("#r-opt");
+  })));
+
+/* Three families take a head. Orb means its architecture by it, SevenNet-Omni its training set. */
+function headField(fam, box, label, input){
+  $(box).style.display = ["mace","orb","sevennet"].includes(fam) ? "" : "none";
+  $(label).textContent = fam === "orb" ? "Architecture" : fam === "sevennet" ? "Training set, Omni only" : "Head";
+  $(input).placeholder = fam === "orb" ? "orb_v3_conservative_inf_omat" : fam === "sevennet" ? "mpa" : "default";
+}
+/* ======================================================================
+   stage 2 — potential, then the bulks that depend on it
+   ====================================================================== */
+function togglePotFields(){
+  const iso = $("#p-family").value !== "ase";
+  ["#f-prefix","#f-ckpt","#f-device","#f-dtype"].forEach(s => $(s).style.display = iso ? "" : "none");
+  headField($("#p-family").value, "#f-head", "#l-head", "#p-head");
+  /* offer the prefix and checkpoint that belong to this family first */
+  const fam = $("#p-family").value;
+  [["#p-prefix"],["#p-ckpt"]].forEach(([s]) => {
+    const hit = [...$(s).options].find(o => o.text.toLowerCase().includes(fam));
+    if(iso && hit) $(s).value = hit.value;
+  });
+  ownField();
+}
+function ownField(){ const iso = $("#p-family").value !== "ase";
+  $("#h-fixed").style.display = ["chgnet","sevennet"].includes($("#p-family").value) ? "" : "none";
+  $("#f-own").style.display = iso && $("#p-ckpt").value === "own" ? "" : "none"; $("#f-up").style.display = iso ? "" : "none"; }
+$("#p-ckpt").addEventListener("change", ownField);
+$("#b-up").addEventListener("click", e => guard(e.target, "#e-pot", async () => {
+  const f = $("#p-file").files[0]; if(!f) throw new Error("Choose a model file first");
+  $("#h-up").textContent = `Sending ${f.name}, ${(f.size/1e6).toFixed(1)} MB…`;
+  try {
+    const q = await fetch("/api/upload/"+encodeURIComponent(f.name), {method:"POST", body:f}).catch(() => { throw new Error("The upload was refused or cut off. Check the file name, and that it is new."); });
+    const j = await q.json(); if(!q.ok) throw new Error(j.error);
+    const fam = $("#p-family").value; await loadStatus(); $("#p-family").value = fam; togglePotFields();
+    $("#p-ckpt").value = j.path; ownField(); $("#u-model").value = j.path;
+    $("#h-up").textContent = `Sent: ${j.path}. SHA-256 ${j.sha256}`;
+  } catch(x){ $("#h-up").textContent = "Not sent."; throw x; }
+}));
+$("#p-family").addEventListener("change", () => { $("#p-ready").value = ""; $("#p-head").value = ""; togglePotFields(); });
+$("#p-ready").addEventListener("change", () => {
+  const r = S.ready.find(x => x.key === $("#p-ready").value); if(!r) return;
+  $("#p-family").value = r.family; togglePotFields();
+  $("#p-prefix").value = r.prefix; $("#p-ckpt").value = r.checkpoint;
+  $("#p-device").value = r.device; $("#p-dtype").value = r.dtype; $("#p-head").value = r.head; ownField();
+});
+["#p-prefix","#p-ckpt","#p-device","#p-dtype","#p-head"].forEach(s => $(s).addEventListener("change", () => { $("#p-ready").value = ""; }));
+function drawPotential(){
+  const m = S.pot.meta;
+  cells("#r-pot", [["Current", m.label], ["Device", m.device||"cpu"], ["dtype", m.dtype||"—"],
+    ["Isolated", m.isolated ? "yes" : "in-process"], ["Cold start", m.cold_s ? m.cold_s.toFixed(1)+" s" : "—"]]);
+}
+$("#b-pot").addEventListener("click", e => guard(e.target, "#e-pot", async () => {
+  const fam = $("#p-family").value;
+  const body = {family:fam};
+  if(fam !== "ase"){
+    body.prefix = $("#p-prefix").value; body.checkpoint = ($("#p-ckpt").value === "own" ? $("#p-own").value.trim() : $("#p-ckpt").value) || null;
+    if($("#p-ckpt").value === "own" && !body.checkpoint) throw new Error("Give the path to your model file");
+    body.device = $("#p-device").value; body.dtype = $("#p-dtype").value;
+    if($("#p-head").value) body.head = $("#p-head").value;
+  }
+  S.pot = await run("potential", body, "register "+fam); newPotential();
+  drawPotential(); remember(); await refreshWorkspace();
+}));
+$("#b-opt").addEventListener("click", e => guard(e.target, "#e-opt", async () => {
+  if(!S.matA || !S.matB) throw new Error("Load both sides first (stage 01)");
+  if(!S.pot) throw new Error("Register a potential first");
+  const body = {potential_id:S.pot.id, fmax:num("#o-fmax"), steps:num("#o-steps"),
+    optimizer:$("#o-opt").value, relax_cell:$("#o-cell").checked};
+  const out = [];
+  for(const side of ["A","B"]){
+    const r = await run("optimize", {...body, material_id:S["mat"+side].id}, "optimise side "+side);
+    if(!r.converged) throw new Error(`Side ${side} stopped after ${r.n_steps} steps without converging. Raise the step limit or fmax; the earlier crystal is still in use.`);
+    setMaterial(side, r.material); out.push([side, r]);
+  }
+  cells("#r-opt", out.flatMap(([side,r]) => {
+    const [a0,a1] = [r.cell_before[0], r.cell_after[0]];
+    return [[`Side ${side} a (Å)`, `${fmt(a0,4)} → ${fmt(a1,4)}`], [`Side ${side} change`, r.n_steps === 0 ? "none: already within fmax" : fmt(100*(a1/a0-1),2)+" %"]];
+  }));
+  await refreshWorkspace();
+}));
+
+/* ======================================================================
+   stage 3 — surfaces and the orientation sweep
+   ====================================================================== */
+function drawSurface(side){
+  const data = S["surf"+side], host = $("#t-surf-"+side.toLowerCase()); host.innerHTML = "";
+  if(!data) return;
+  host.appendChild(el("h3","sub3",`Side ${side} — ${data.meta.count} termination(s)`));
+  host.appendChild(table(["#","Miller","Formula","Atoms","Area Å²","Layers","Outer atoms, bottom / top"],
+    data.meta.rows.map(r => [r.index, hkl(r.miller), r.formula, r.n_atoms, fmt(r.area_A2,3), r.layers, r.faces]),
+    {sel:S["idx"+side], pick:i => { if(S["idx"+side] === i) return; S["idx"+side] = i; invalidate("search"); remember(); }}));
+}
+$("#b-surf").addEventListener("click", e => guard(e.target, "#e-surf", async () => {
+  if(!S.matA || !S.matB) throw new Error("Load both sides first (stage 01)");
+  const common = { layers: num("#s-layers"), thickness: opt("#s-thick"), vacuum: num("#s-vacuum") };
+  const a = await run("surfaces", {material_id:S.matA.id, miller:$("#s-miller-a").value, ...common}, "surfaces A");
+  const b = await run("surfaces", {material_id:S.matB.id, miller:$("#s-miller-b").value, ...common}, "surfaces B");
+  const keep = S.sweep; invalidate("surf"); S.surfA = a; S.surfB = b;
+  if(keep){ S.sweep = keep; drawSweep(); }
+  drawSurface("A"); drawSurface("B"); remember();
+}));
+$("#b-thick").addEventListener("click", e => guard(e.target, "#e-surf", async () => {
+  if(!S.matA || !S.matB) throw new Error("Load both sides first (stage 01)");
+  if(!opt("#s-thick")) throw new Error("Give a thickness in Å first");
+  const host = $("#t-thick"); host.innerHTML = "";
+  const d = await run("thickness", {material_a:S.matA.id, material_b:S.matB.id, miller_a:$("#s-miller-a").value,
+    miller_b:$("#s-miller-b").value, thickness:opt("#s-thick")}, "preview thickness");
+  host.appendChild(el("p","hint",`What a slab of at least ${d.thickness} Å becomes. Nothing has been built yet.`));
+  host.appendChild(table(["Side","Bottom / top","Layers","Real thickness Å","Atoms","Within limit"], d.rows.map(x =>
+    [x.side, x.bottom+" / "+x.top, x.generation.layers, fmt(x.generation.thickness_A,2), x.generation.n_atoms, x.generation.within_layer_limit ? "yes" : tag("no","bad")])));
+}));
+const searchBody = () => ({
+  max_principal_strain:num("#q-strain"), max_atoms:num("#q-atoms"),
+  max_supercell_index:num("#q-index"), max_candidates:num("#q-cands"),
+  mismatch_weight:num("#q-weight"), cond_max:opt("#q-cond"), symmetry_mode:$("#q-sym").value || null,
+  symprec:opt("#q-prec"), angle_tolerance:opt("#q-ang"), metric_tolerance:opt("#q-met") });
+const buildBody = () => ({strain_partition:$("#b-part").value, alpha:num("#b-alpha"), gap:num("#b-gap"),
+  periodic_gap:opt("#b-pgap"), shift_a:opt("#b-sa"), shift_b:opt("#b-sb")});
+$("#b-sweep").addEventListener("click", e => guard(e.target, "#e-sweep", async () => {
+  if(!S.matA || !S.matB) throw new Error("Load both sides first (stage 01)");
+  S.sweep = await run("sweep", {material_a:S.matA.id, material_b:S.matB.id,
+    millers_a:$("#w-a").value, millers_b:$("#w-b").value, layers:num("#s-layers"), thickness:opt("#s-thick"), ...searchBody()}, "orientation sweep");
+  drawSweep(); remember();
+}));
+function drawSweep(){
+  const m = S.sweep.meta, host = $("#c-sweep"); host.innerHTML = "";
+  host.appendChild(el("p","chart-t","Smallest strain found for each pair of faces"));
+  host.appendChild(el("p","chart-s","Taken over the matches CALM kept. Where it kept fewer than it admitted, a "+
+    "smaller strain may exist; raise Max candidates to be sure. Choose a pair to use its search."));
+  const vals = m.rows.map(r => r.min_strain).filter(v => v !== null);
+  const lo = Math.min(...vals), hi = Math.max(...vals);
+  const g = el("div","heat"); g.style.gridTemplateColumns = `auto repeat(${m.millers_b.length},1fr)`;
+  g.appendChild(el("div","hd","A \\ B"));
+  m.millers_b.forEach(b => g.appendChild(el("div","hd",hkl(b))));
+  m.millers_a.forEach(a => {
+    g.appendChild(el("div","hd",hkl(a)));
+    m.millers_b.forEach(b => {
+      const r = m.rows.find(x => hkl(x.miller_a)===hkl(a) && hkl(x.miller_b)===hkl(b));
+      const c = el("button"); c.type = "button";
+      if(!r || r.min_strain === null){
+        c.disabled = true; c.textContent = r && r.error ? "failed" : "no match"; if(r && r.error) c.title = r.error;
+      } else {
+        const p = hi > lo ? 100*(r.min_strain-lo)/(hi-lo) : 0;
+        c.style.background = `color-mix(in oklab,var(--heat-hi) ${p}%,var(--heat-lo))`;
+        c.textContent = (100*r.min_strain).toFixed(2)+" %";
+        c.appendChild(el("small",null,`kept ${r.n_retained} of ${r.n_admitted}`));
+        c.setAttribute("aria-label",`A ${hkl(a)}, B ${hkl(b)}: ${(100*r.min_strain).toFixed(2)} percent strain, kept ${r.n_retained} of ${r.n_admitted}`);
+        c.addEventListener("click", () => guardQuiet("#e-sweep", async () => {
+          const got = await run("sweep_pick", {sweep_id:S.sweep.id, miller_a:hkl(a), miller_b:hkl(b)}, "use pair");
+          const keep = S.sweep; invalidate("surf"); S.sweep = keep; drawSweep();
+          S.search = got; S.cand = 0; drawSearch(); remember();
+          $("#s-miller-a").value = hkl(a); $("#s-miller-b").value = hkl(b);
+          $("#st-search").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+        }));
+      }
+      g.appendChild(c);
+    });
+  });
+  const w = el("div"); w.style.overflowX = "auto"; w.appendChild(g); host.appendChild(w);
+}
+async function guardQuiet(errSel, fn){ $(errSel).textContent = ""; try { await fn(); } catch(e){ $(errSel).textContent = e.message || String(e); } }
+
+/* ======================================================================
+   stage 4 — search
+   ====================================================================== */
+function drawSearch(){
+  const m = S.search.meta;
+  cells("#r-search", [["Pair", m.label], ["Candidates", m.rows.length], ["Admitted", m.n_admitted ?? "—"],
+    ["Retained", m.n_retained ?? "—"], ["Complete", m.complete ? "yes" : "no"],
+    ["Elapsed", m.elapsed == null ? "from sweep" : m.elapsed.toFixed(2)+" s"]]);
+  const wrap = $("#t-cands"); wrap.innerHTML = "";
+  if(!m.rows.length){ wrap.appendChild(el("p","hint","No candidate met these settings. Raise the strain ceiling or the atom budget.")); return; }
+  wrap.appendChild(table(["Rank","Strain","Score","Atoms","Miller A","Miller B","ΔArea","Δγ°",""],
+    m.rows.map(r => [r.rank, fmt(r.max_principal_strain,5), fmt(r.score,5), r.n_atoms, hkl(r.miller_a), hkl(r.miller_b),
+      fmt(r.d_area,4), fmt(r.d_gamma_deg,3), r.buildable ? (r.is_pareto ? tag("pareto","acc") : "") : tag("not buildable","bad")]),
+    {sel:S.cand, pick:i => { if(S.cand === i) return; S.cand = i; invalidate("iface"); remember(); }}));
+}
+$("#b-search").addEventListener("click", e => guard(e.target, "#e-search", async () => {
+  if(!S.surfA || !S.surfB) throw new Error("Generate surfaces first (stage 03), or choose a pair from the sweep");
+  const got = await run("search", {surfaces_a:S.surfA.id, surfaces_b:S.surfB.id, index_a:S.idxA, index_b:S.idxB, ...searchBody()}, "interface search");
+  invalidate("search"); S.search = got; drawSearch(); remember();
+}));
+
+/* ======================================================================
+   stage 5 — build + viewer
+   ====================================================================== */
+/* Atoms far closer than in the crystals: say so beside the structure and
+   beside any energy taken from it. A converged relaxation does not rule it out. */
+const nearText = c => c.pairs.filter(p => p.short).map(p =>
+  `${p.short} ${p.pair} pair${p.short > 1 ? "s" : ""} (shortest ${fmt(p.shortest,2)} Å, usually about ${fmt(p.usual,2)} Å)`).join("; ");
+function nearNote(){
+  const c = S.iface && S.struct && S.struct.contacts, bad = c && !c.ok;
+  ["#n-near","#n-near2"].forEach(i => { $(i).style.display = bad ? "" : "none";
+    $(i).textContent = bad ? `Atoms too close: ${nearText(c)}. An energy from this structure may describe the wrong chemistry. Try a wider gap or another termination.` : ""; });
+}
+async function setInterface(iface){
+  S.iface = iface; const m = iface.meta;
+  cells("#r-build", [["Current", m.label], ["Formula", m.formula], ["Atoms", m.n_atoms], ["Area Å²", fmt(m.area_A2,4)],
+    ["Gap as built Å", fmt(m.gap,2)+(m.periodic_gap != null && m.periodic_gap !== m.gap ? " / "+fmt(m.periodic_gap,2) : "")], ["Alpha", fmt(m.alpha,2)], ["Miller", (m.miller_a||[]).join("")+" / "+(m.miller_b||[]).join("")]]);
+  S.struct = await run("structure", {interface_id:iface.id}, "read geometry");
+  nearNote(); $("#p-view").style.display = ""; initView(); remember(); await refreshWorkspace();
+}
+$("#b-build").addEventListener("click", e => guard(e.target, "#e-build", async () => {
+  if(!S.search) throw new Error("Run a search first (stage 04)");
+  const got = await run("build", {search_id:S.search.id, index:S.cand, ...buildBody()}, "build interface");
+  invalidate("iface"); await setInterface(got);
+}));
+$("#b-export").addEventListener("click", e => guard(e.target, "#e-build", async () => {
+  $("#k-build").textContent = "";
+  if(!S.iface) throw new Error("Build an interface first");
+  const out = await run("export", {object_id:S.iface.id}, "export POSCAR");
+  wrote("#k-build", out, "Written and read back correctly. Download: ");
+}));
+const checkTable = rows => table(["File","Result","Detail"], rows.map(x => [x.file, tag(x.status, x.status === "match" ? "good" : x.status === "unverifiable" ? "" : "bad"), x.detail]));
+$("#b-chk").addEventListener("click", e => guard(e.target, "#e-build", async () => {
+  if(!S.iface) throw new Error("Build an interface first");
+  const h = $("#t-chk"); h.innerHTML = ""; h.appendChild(checkTable((await run("check_exports", {object_id:S.iface.id}, "check exported files")).rows));
+}));
+
+/* ---- a small structure viewer: depth-sorted discs, drag to turn --------- */
+const VIEW = {turn:0, tilt:0, zoom:1, drag:false, px:0, py:0, of:null};
+/* Start with the interface normal up and the longer in-plane side across the
+   screen, which shows both contacts of a long, narrow cell. */
+function faceView(){
+  const c = (S.struct && S.struct.cell) || [], v = c.length === 3 ? [c[0],c[1]].sort((a,b) => Math.hypot(...b) - Math.hypot(...a))[0] : [1,0,0];
+  Object.assign(VIEW, {turn:0.16 - Math.atan2(v[1],v[0]), tilt:0.14, zoom:1, of:S.iface && S.iface.id});
+}
+/* A canvas inherits no CSS, so every colour it paints is read from the
+   custom properties at draw time. Read once per draw, not per atom. */
+function palette(){
+  const cs = getComputedStyle(document.documentElement);
+  const v = n => cs.getPropertyValue(n).trim();
+  const el = {};
+  ["Cu","Ni","Al","Fe","O","Si","C","H"].forEach(k => el[k] = v("--el-"+k));
+  return {el, fallback:v("--el-x"), wire:v("--wire"), label:v("--view-label"),
+          sideA:v("--side-a"), sideB:v("--side-b"),
+          accent:v("--accent"), accentRGB:v("--accent-rgb"), inkRGB:v("--ink-rgb")};
+}
+function initView(){
+  const cv = $("#view");
+  if(!S.iface || VIEW.of !== S.iface.id) faceView();
+  const draw = () => drawView(cv);
+  const dpr = Math.min(window.devicePixelRatio||1, 2);
+  const resize = () => { cv.width = cv.clientWidth*dpr; cv.height = cv.clientHeight*dpr; draw(); };
+  if(!cv.dataset.wired){
+    cv.dataset.wired = "1";
+    cv.addEventListener("pointerdown", ev => { VIEW.drag=true; VIEW.px=ev.clientX; VIEW.py=ev.clientY;
+      cv.setPointerCapture(ev.pointerId); });
+    cv.addEventListener("pointermove", ev => { if(!VIEW.drag) return;
+      VIEW.turn += (ev.clientX-VIEW.px)*0.01;
+      VIEW.tilt = Math.max(-1.57, Math.min(1.57, VIEW.tilt + (ev.clientY-VIEW.py)*0.01));
+      VIEW.px=ev.clientX; VIEW.py=ev.clientY; draw(); });
+    const stop = () => { VIEW.drag=false; };
+    cv.addEventListener("pointerup", stop); cv.addEventListener("pointercancel", stop);
+    cv.addEventListener("wheel", ev => { ev.preventDefault();
+      VIEW.zoom = Math.max(0.3, Math.min(4, VIEW.zoom * (ev.deltaY>0?0.92:1.09))); draw(); },
+      {passive:false});
+    window.addEventListener("resize", resize);
+    $("#b-face").addEventListener("click", () => { faceView(); draw(); });
+  }
+  resize();
+}
+function drawView(cv){
+  const st = S.struct; if(!st) return;
+  const C = palette();
+  const g = cv.getContext("2d");
+  const W = cv.width, H = cv.height;
+  g.clearRect(0,0,W,H);
+  const P = st.positions; if(!P.length) return;
+  const cell = st.cell || [];
+  const ok = cell.length === 3 && cell.every(v => Array.isArray(v) && v.length === 3);
+
+  // Centre on the cell when there is one, so the box and the atoms share an origin.
+  let cx=0, cy=0, cz=0;
+  if(ok){
+    cx = (cell[0][0]+cell[1][0]+cell[2][0])/2;
+    cy = (cell[0][1]+cell[1][1]+cell[2][1])/2;
+    cz = (cell[0][2]+cell[1][2]+cell[2][2])/2;
+  } else {
+    P.forEach(p => { cx+=p[0]; cy+=p[1]; cz+=p[2]; });
+    cx/=P.length; cy/=P.length; cz/=P.length;
+  }
+  const ct=Math.cos(VIEW.turn), st_=Math.sin(VIEW.turn), ce=Math.cos(VIEW.tilt), se=Math.sin(VIEW.tilt);
+  const rot = (px,py,pz) => { // turn about the interface normal, then tilt towards the reader
+    const x=px-cx, y=py-cy, z=pz-cz, far = x*st_ + y*ct;
+    return {x:x*ct - y*st_, y:z*ce + far*se, z:z*se - far*ce};
+  };
+
+  // cell corners, so the periodic box is visible
+  let corners = [], edges = [];
+  if(ok){
+    for(let i=0;i<8;i++){
+      const a=(i&1), b=(i>>1&1), c=(i>>2&1);
+      corners.push(rot(a*cell[0][0]+b*cell[1][0]+c*cell[2][0],
+                       a*cell[0][1]+b*cell[1][1]+c*cell[2][1],
+                       a*cell[0][2]+b*cell[1][2]+c*cell[2][2]));
+    }
+    for(let i=0;i<8;i++) for(let j=i+1;j<8;j++){
+      const d=(i^j); if(d===1||d===2||d===4) edges.push([i,j]);
+    }
+  }
+
+  const pts = P.map((p,i) => { const r = rot(p[0],p[1],p[2]); r.i = i; return r; });
+  // scale each axis independently: a tall thin slab should still fill the frame
+  let sx=0.5, sy=0.5, sz=0.5;
+  pts.concat(corners).forEach(p => {
+    sx=Math.max(sx,Math.abs(p.x)); sy=Math.max(sy,Math.abs(p.y)); sz=Math.max(sz,Math.abs(p.z));
+  });
+  const sc = Math.min(W*0.46/(sx+0.7), H*0.43/(sy+0.7)) * VIEW.zoom;
+  const px = p => W/2 + p.x*sc, py = p => H/2 - p.y*sc;
+
+  if(ok){
+    g.strokeStyle = C.wire; g.lineWidth = Math.max(1, 1.1*(Math.min(W,H)/680));
+    edges.forEach(([i,j]) => { g.beginPath();
+      g.moveTo(px(corners[i]), py(corners[i])); g.lineTo(px(corners[j]), py(corners[j])); g.stroke(); });
+  }
+
+  pts.sort((a,b) => a.z - b.z);
+  const setA = new Set(st.side_a);
+  pts.forEach(p => {
+    const sym = st.symbols[p.i];
+    const depth = (p.z/Math.max(sz,0.5) + 1)/2;
+    const r = Math.max(5, 0.62*sc*(0.76 + 0.24*depth));
+    g.globalAlpha = 0.45 + 0.55*depth;
+    g.beginPath(); g.arc(px(p), py(p), r, 0, 6.2832);
+    g.fillStyle = C.el[sym] || C.fallback; g.fill();
+    g.lineWidth = Math.max(1.2, r*0.18);
+    g.strokeStyle = setA.has(p.i) ? C.sideA : C.sideB;
+    g.stroke();
+  });
+  g.globalAlpha = 1;
+  const f = 12*(window.devicePixelRatio||1);
+  g.font = `${f}px ui-monospace,monospace`;
+  g.fillStyle = C.label; g.fillText(`${st.formula} \u00b7 ${st.n_atoms} atoms`, 14, H-14);
+  g.fillStyle = C.sideA; g.fillText("\u25cf side A", W-14.5*f, H-14);
+  g.fillStyle = C.sideB; g.fillText("\u25cf side B", W-7.2*f, H-14);
+}
+
+
+/* ======================================================================
+   charts
+   ====================================================================== */
+const NS = "http://www.w3.org/2000/svg";
+function sv(t, a, x){ const n = document.createElementNS(NS,t); for(const k in a) n.setAttribute(k,a[k]);
+  if(x !== undefined) n.textContent = x; return n; }
+function dataTable(heads, rows){
+  const d = el("details","data"); d.appendChild(el("summary",null,"Show the numbers")); d.appendChild(table(heads, rows)); return d;
+}
+/* nearest-point hover: the pointer only has to be closest, and arrow keys step through */
+function hover(host, svg, W, pts, lines, mark){
+  const tip = el("div","tip"); tip.hidden = true; host.appendChild(tip);
+  let at = -1;
+  const show = i => { at = i; const p = pts[i], k = svg.clientWidth/W, [v,...rest] = lines(p);
+    tip.innerHTML = ""; tip.appendChild(el("b",null,v)); rest.forEach(r => tip.appendChild(el("div",null,r)));
+    tip.hidden = false; mark(p);
+    const x = p.px*k; tip.style.left = Math.max(0, Math.min(x+12, svg.clientWidth - tip.offsetWidth))+"px";
+    tip.style.top = Math.max(0, svg.offsetTop + p.py*k - tip.offsetHeight - 12)+"px"; };
+  const hide = () => { tip.hidden = true; mark(null); };
+  svg.addEventListener("pointermove", ev => { const b = svg.getBoundingClientRect(), k = W/b.width;
+    const x = (ev.clientX-b.left)*k, y = (ev.clientY-b.top)*k; let best = 0, d = 1e18;
+    pts.forEach((p,i) => { const q = (p.px-x)**2 + (p.py-y)**2; if(q < d){ d = q; best = i; } }); show(best); });
+  svg.addEventListener("pointerleave", hide); svg.addEventListener("blur", hide);
+  svg.setAttribute("tabindex","0");
+  svg.addEventListener("focus", () => show(Math.max(0,at)));
+  svg.addEventListener("keydown", ev => { const s = {ArrowRight:1,ArrowLeft:-1}[ev.key]; if(!s) return;
+    ev.preventDefault(); show((at+s+pts.length)%pts.length); });
+}
+const meV = v => (1000*v).toFixed(2)+" meV/Å²";
+
+function drawRegistry(r){
+  const host = $("#c-reg"); host.innerHTML = "";
+  const good = r.points.filter(p => p.value !== null);
+  if(!good.length || !r.best){ host.appendChild(el("p","hint","No registry could be evaluated: "+r.status)); return; }
+  const lo = r.best.value, hi = Math.max(...good.map(p => p.value));
+  host.appendChild(el("p","chart-t",`Best registry is ${meV(r.start_value-lo)} below the starting one`));
+  host.appendChild(el("p","chart-s",`Each dot is one sideways shift tried inside the cell, by energy above the best. `+
+    `${good.length} evaluated with ${r.calculator}. This is a random search, so it can miss the true minimum.`));
+  const [u,v] = r.cell, W = Math.max(300, Math.min(960, host.clientWidth || 640)), corners = [[0,0],u,[u[0]+v[0],u[1]+v[1]],v];
+  const xs = corners.map(c=>c[0]), ys = corners.map(c=>c[1]), x0 = Math.min(...xs), y0 = Math.min(...ys);
+  const w = Math.max(...xs)-x0, h = Math.max(...ys)-y0, k = Math.min((W-60)/w, 340/h), H = h*k+40, ox = (W-w*k)/2;
+  const X = p => ox+(p[0]-x0)*k, Y = p => H-20-(p[1]-y0)*k;
+  const svg = sv("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":"Registry energy map"});
+  svg.appendChild(sv("path",{class:"axis",d:"M"+corners.map(c=>`${X(c)} ${Y(c)}`).join("L")+"Z"}));
+  const wrap1 = t => ((t%1)+1)%1;
+  const place = p => { const a = wrap1(p.x), b = wrap1(p.y), c = [a*u[0]+b*v[0], a*u[1]+b*v[1]]; return {...p, px:X(c), py:Y(c)}; };
+  const pts = good.map(place).sort((a,b) => b.value-a.value);
+  pts.forEach(p => { const t = hi>lo ? 100*(p.value-lo)/(hi-lo) : 0; const c = sv("circle",{cx:p.px,cy:p.py,r:6,stroke:"var(--panel)","stroke-width":1.5});
+    c.style.fill = `color-mix(in oklab,var(--seq-hi) ${t}%,var(--seq-lo))`; svg.appendChild(c); });
+  const b = place(r.best); svg.appendChild(sv("circle",{class:"best",cx:b.px,cy:b.py,r:11}));
+  const right = b.px < W-80; svg.appendChild(sv("text",{class:"key",x:b.px+(right?16:-16),y:b.py+4,"text-anchor":right?"start":"end"},"best"));
+  const ring = sv("circle",{class:"best",r:9,visibility:"hidden"}); svg.appendChild(ring);
+  host.appendChild(svg);
+  const ramp = el("div","ramp"); ramp.appendChild(el("span",null,"0")); ramp.appendChild(el("i")); ramp.appendChild(el("span",null,meV(hi-lo)+" above best")); host.appendChild(ramp);
+  host.appendChild(dataTable(["Shift u","Shift v","Above best (meV/Å² of cell area)","Energy per cell area (eV/Å², two contacts)"],
+    good.map(p => [fmt(wrap1(p.x),4), fmt(wrap1(p.y),4), (1000*(p.value-lo)).toFixed(3), fmt(p.value,6)])));
+  hover(host, svg, W, pts, p => [meV(p.value-lo)+" above best", `shift ${wrap1(p.x).toFixed(3)}, ${wrap1(p.y).toFixed(3)}`],
+    p => { if(!p){ ring.setAttribute("visibility","hidden"); return; } ring.setAttribute("cx",p.px); ring.setAttribute("cy",p.py); ring.setAttribute("visibility","visible"); });
+}
+function niceTicks(lo, hi, n){ const raw = (hi-lo)/n || 1e-6, m = 10**Math.floor(Math.log10(raw)), s = [1,2,5,10].find(q => q*m >= raw)*m;
+  const out = []; for(let t = Math.ceil(lo/s)*s; t <= hi+s*1e-9; t += s) out.push(t); return [out, Math.max(0,-Math.floor(Math.log10(s)))]; }
+function drawPartition(r){
+  const host = $("#c-part"); host.innerHTML = "";
+  const good = r.points.filter(p => p.value !== null);
+  if(!good.length || !r.best){ host.appendChild(el("p","hint","No alpha could be evaluated: "+(r.points[0]?.failure || r.status))); return; }
+  const edge = r.best.alpha === 0 || r.best.alpha === 1;
+  host.appendChild(el("p","chart-t",`Interface excess energy is lowest at alpha ${r.best.alpha}`));
+  host.appendChild(el("p","chart-s",`Per interface, against bulks strained the same way, with ${r.calculator}.`+
+    (edge ? ` The lowest point is at the end of the range: only side ${r.best.alpha === 0 ? "B" : "A"} is strained.` : "")));
+  const W = Math.max(300, Math.min(960, host.clientWidth || 640)), H = 270, L = 62, R = 18, T = 14, B = 42, e = good.map(p => p.value);
+  let lo = Math.min(...e), hi = Math.max(...e); const pad = (hi-lo)*.15 || Math.abs(hi)*.01 || 1e-3; lo -= pad; hi += pad;
+  const X = a => L+14+a*(W-L-R-14), Y = v => T+(hi-v)/(hi-lo)*(H-T-B);
+  const svg = sv("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":"Interface excess energy against alpha"});
+  const [ticks,dec] = niceTicks(lo,hi,4);
+  ticks.forEach(t => { svg.appendChild(sv("line",{class:"gridl",x1:L,x2:W-R,y1:Y(t),y2:Y(t)})); svg.appendChild(sv("text",{x:L-8,y:Y(t)+4,"text-anchor":"end"},t.toFixed(dec))); });
+  [0,.25,.5,.75,1].forEach(a => svg.appendChild(sv("text",{x:X(a),y:H-B+18,"text-anchor":"middle"},a)));
+  svg.appendChild(sv("text",{x:(L+W-R)/2,y:H-6,"text-anchor":"middle"},"alpha: 0 strains only side B, 1 strains only side A"));
+  const pts = good.map(p => ({...p, px:X(p.alpha), py:Y(p.value)}));
+  const cross = sv("line",{class:"cross",y1:T,y2:H-B,visibility:"hidden"}); svg.appendChild(cross);
+  svg.appendChild(sv("path",{class:"ln",d:"M"+pts.map(p=>`${p.px} ${p.py}`).join("L")}));
+  pts.forEach(p => svg.appendChild(sv("circle",{class:"pt",cx:p.px,cy:p.py,r:5})));
+  svg.appendChild(sv("circle",{class:"best",cx:X(r.best.alpha),cy:Y(r.best.value),r:10}));
+  host.appendChild(el("p","hint","eV/Å²")); host.appendChild(svg);
+  host.appendChild(dataTable(["Alpha","Excess (eV/Å²)","Status"], r.points.map(p => [p.alpha, fmt(p.value,6), p.failure || p.status])));
+  hover(host, svg, W, pts, p => [fmt(p.value,5)+" eV/Å²", "alpha "+p.alpha],
+    p => { if(!p){ cross.setAttribute("visibility","hidden"); return; } cross.setAttribute("x1",p.px); cross.setAttribute("x2",p.px); cross.setAttribute("visibility","visible"); });
+}
+
+function drawGap(r){
+  const host = $("#c-gap"); host.innerHTML = "";
+  const good = r.rows.filter(p => p.value !== null);
+  if(!good.length) return;
+  host.appendChild(el("p","chart-t", r.best ? `Lowest usable energy at a gap of ${r.best.gap} Å` : "No gap gave a usable contact"));
+  host.appendChild(el("p","chart-s",`Energy per interface above the lowest point, ${r.relaxed ? "relaxed at each gap" : "atoms as built"}, with ${r.calculator}.`+
+    (r.at_edge ? " The lowest point is at the end of the range, so the true one may lie outside it. Scan further that way." : "")+
+    (good.some(p => p.contacts_ok === false || p.converged === false) ? " Hollow points have crowded atoms or did not converge, and are not chosen." : "")));
+  const W = Math.max(300, Math.min(960, host.clientWidth || 640)), H = 270, L = 62, R = 18, T = 14, B = 42, g = good.map(p => p.gap), e = good.map(p => p.value);
+  const a0 = Math.min(...g), a1 = Math.max(...g); let lo = 0, hi = Math.max(...e); hi += hi*.1 || 1e-3; lo -= hi*.06;
+  const X = a => L+14+(a1 > a0 ? (a-a0)/(a1-a0) : .5)*(W-L-R-28), Y = v => T+(hi-v)/(hi-lo)*(H-T-B);
+  const svg = sv("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":"Energy against gap"}), [ticks,dec] = niceTicks(lo,hi,4);
+  ticks.forEach(t => { svg.appendChild(sv("line",{class:"gridl",x1:L,x2:W-R,y1:Y(t),y2:Y(t)})); svg.appendChild(sv("text",{x:L-8,y:Y(t)+4,"text-anchor":"end"},t.toFixed(dec))); });
+  const [xt,xd] = niceTicks(a0,a1,5); xt.forEach(t => svg.appendChild(sv("text",{x:X(t),y:H-B+18,"text-anchor":"middle"},t.toFixed(xd))));
+  svg.appendChild(sv("text",{x:(L+W-R)/2,y:H-6,"text-anchor":"middle"},"gap as built (Å)"));
+  const pts = good.map(p => ({...p, px:X(p.gap), py:Y(p.value)}));
+  const cross = sv("line",{class:"cross",y1:T,y2:H-B,visibility:"hidden"}); svg.appendChild(cross);
+  svg.appendChild(sv("path",{class:"ln",d:"M"+pts.map(p=>`${p.px} ${p.py}`).join("L")}));
+  pts.forEach(p => { const c = sv("circle",{class:"pt",cx:p.px,cy:p.py,r:5});
+    if(p.contacts_ok === false || p.converged === false){ c.style.fill = "var(--panel)"; c.style.stroke = "var(--bad)"; c.style.strokeWidth = 2; } svg.appendChild(c); });
+  if(r.best) svg.appendChild(sv("circle",{class:"best",cx:X(r.best.gap),cy:Y(r.best.value),r:10}));
+  host.appendChild(el("p","hint","eV/Å²")); host.appendChild(svg);
+  const why = p => p.error || [p.contacts_ok === false ? "atoms too close" : "", p.converged === false ? "not converged" : ""].filter(Boolean).join(", ") || "ok";
+  host.appendChild(dataTable(["Gap Å","Second gap Å",(r.contacts_varied === 1 ? "Above lowest (eV/Å², one contact)" : "Above lowest (eV/Å² per contact)"),"Total energy eV","Closest pair, share of usual","Check"],
+    r.rows.map(p => [p.gap, p.periodic_gap, fmt(p.value,6), fmt(p.energy_eV,6), p.shortest == null ? "—" : Math.round(100*p.shortest)+" %", why(p)])));
+  hover(host, svg, W, pts, p => [fmt(p.value,5)+" eV/Å²", `gap ${p.gap} Å`, why(p)],
+    p => { if(!p){ cross.setAttribute("visibility","hidden"); return; } cross.setAttribute("x1",p.px); cross.setAttribute("x2",p.px); cross.setAttribute("visibility","visible"); });
+}
+
+/* ======================================================================
+   stage 6 — refine
+   ====================================================================== */
+function needRun(){
+  if(!S.iface) throw new Error("Build an interface first (stage 05)");
+  if(!S.pot) throw new Error("Register a potential first (stage 02)");
+  return {interface_id:S.iface.id, potential_id:S.pot.id};
+}
+$("#b-gapscan").addEventListener("click", e => guard(e.target, "#e-gap", async () => {
+  const r = await run("gapscan", {...needRun(), ...gapBody()}, "gap scan");
+  clean("#r-energy","#c-cmp","#c-reg","#c-part","#r-relax"); drawGap(r);
+  if(r.relaxed_interface_id) await setInterface({id:r.relaxed_interface_id, meta:r.relaxed_meta});
+  else if(r.interface) await setInterface(r.interface); else await refreshWorkspace();
+}));
+const gapBody = () => ({gaps:$("#z-gaps").value, periodic_gap:opt("#z-pgap"), relax_each:$("#z-relax").checked,
+  fmax:num("#x-fmax"), steps:num("#x-steps")});
+$("#b-reg").addEventListener("click", e => guard(e.target, "#e-reg", async () => {
+  const r = await run("registry", {...needRun(), translation_step:opt("#g-step"), steps:num("#g-steps"), seed:$("#g-seed").value}, "registry search");
+  clean("#r-energy","#c-cmp"); drawRegistry(r); if(r.interface) await setInterface(r.interface);
+}));
+$("#b-part-scan").addEventListener("click", e => guard(e.target, "#e-part", async () => {
+  const r = await run("partition", {...needRun(), points:num("#a-points")}, "strain partition");
+  clean("#r-energy","#c-cmp"); drawPartition(r); if(r.interface) await setInterface(r.interface);
+}));
+function drawRelax(r){
+  cells("#r-relax", [["Converged", r.converged ? "yes" : "no"], ["Steps", r.n_steps ?? "—"],
+    ["Final energy eV", fmt(r.final_energy_eV,6)], ["Max force eV/Å", fmt(r.max_force_eV_per_A,5)],
+    ["Termination", r.termination_reason || r.status || "—"], ["Elapsed", r.elapsed.toFixed(2)+" s"]]);
+}
+$("#b-relax").addEventListener("click", e => guard(e.target, "#e-relax", async () => {
+  const r = await run("relax", {...needRun(), fmax:num("#x-fmax"), steps:num("#x-steps"), relax_cell:$("#x-cell").checked}, "relaxation");
+  clean("#r-energy","#c-cmp"); drawRelax(r);
+  if(r.relaxed_interface_id) await setInterface({id:r.relaxed_interface_id, meta:r.relaxed_meta});
+}));
+
+/* ======================================================================
+   stage 7 — energy, and the same number from several potentials
+   ====================================================================== */
+function drawEnergy(r){
+  cells("#r-energy", [["Atoms", r.n_atoms], ["Area Å²", fmt(r.area_A2,4)], ["Potential", r.calculator||"—"], ["Elapsed", r.elapsed.toFixed(2)+" s"]],
+    ["Total energy (eV)", fmt(r.total_energy_eV,8)]);
+}
+function drawAdhesion(r){
+  cells("#r-energy", [["J/m²", fmt(r.value_J_per_m2,5)], ["Numerator eV", fmt(r.numerator_eV,5)], ["Norm. area Å²", fmt(r.normalization_area_A2,4)],
+    ["Total energy eV", fmt(r.total_energy_eV,5)], ["Interfaces", r.n_interfaces], ["Potential", r.calculator||"—"], ["Elapsed", r.elapsed.toFixed(2)+" s"]],
+    [(r.quantity||"value").replace(/_/g," ")+" (eV/Å²)", fmt(r.value_eV_per_A2,8)]);
+}
+$("#b-energy").addEventListener("click", e => guard(e.target, "#e-energy", async () => {
+  drawEnergy(await run("energy", needRun(), "single point")); await refreshWorkspace(); }));
+$("#b-adh").addEventListener("click", e => guard(e.target, "#e-energy", async () => {
+  drawAdhesion(await run("adhesion", {...needRun(), formula:$("#e-formula").value, n_interfaces:num("#e-nint"),
+    reference_vacuum:opt("#e-vac"), surface_fmax:opt("#e-fmax"), surface_steps:opt("#e-steps")}, "interfacial energy"));
+  await refreshWorkspace(); }));
+$("#b-refs").addEventListener("click", e => guard(e.target, "#e-own", async () => {
+  if(!S.iface) throw new Error("Build an interface first (stage 05)");
+  wrote("#k-own", await run("reference_files", {interface_id:S.iface.id, reference_vacuum:opt("#w-vac")}, "write structures")); }));
+$("#b-own").addEventListener("click", e => guard(e.target, "#e-own", async () => {
+  if(!S.iface) throw new Error("Build an interface first (stage 05)");
+  drawAdhesion(await run("own_energies", {interface_id:S.iface.id, e_interface:opt("#w-int"), e_a:opt("#w-ea"), e_b:opt("#w-eb"), source:$("#w-src").value}, "own energies"));
+  $("#k-own").textContent = "Shown in the Evaluate panel above, and saved in stage 09."; await refreshWorkspace(); }));
+function drawCompare(m){
+  const host = $("#c-cmp"); host.innerHTML = "";
+  host.appendChild(table(["Potential","eV/Å²","J/m²","Time","Problem"], m.rows.map(r =>
+    [r.potential, fmt(r.value_eV_per_A2,6), fmt(r.value_J_per_m2,4), r.elapsed == null ? "—" : r.elapsed.toFixed(1)+" s", r.error || ""])));
+}
+$("#b-cmp").addEventListener("click", e => guard(e.target, "#e-cmp", async () => {
+  if(!S.iface) throw new Error("Build an interface first (stage 05)");
+  const ids = [...document.querySelectorAll("#cmp-list input:checked")].map(i => i.value);
+  if(ids.length < 2) throw new Error("Choose at least two potentials. Register more in stage 02.");
+  const r = await run("compare", {interface_id:S.iface.id, potential_ids:ids, formula:$("#e-formula").value, n_interfaces:num("#e-nint")}, "compare potentials");
+  drawCompare(r.meta); await refreshWorkspace();
+}));
+
+/* ======================================================================
+   stage 8 — GPU runs. Flux owns the job; this page only asks how it is doing
+   ====================================================================== */
+let GPU_TIMER = null, RUNS = [];
+const two = (a,b) => { const d = el("div"); d.append(a); if(b) d.appendChild(el("small",null,b)); return d; };
+const bad = (r,k) => !!(r.contacts && r.contacts[k] && !r.contacts[k].ok);
+const oddRun = r => r.finished_chain && (bad(r,"final") ? "check structure" : bad(r,"start") ? "check start" : "");
+const setupText = s => s ? `terminations ${s.index_a} / ${s.index_b}, ${s.gaps ? "gap scan" : `gap ${fmt(s.gap,1)}${s.periodic_gap ? " / "+fmt(s.periodic_gap,1) : ""} Å`}${+s.shift_a || +s.shift_b ? `, shift ${s.shift_a||0} ${s.shift_b||0}` : ""}${s.thickness ? `, ${s.thickness} Å thick` : ""}, (${s.miller_a}) / (${s.miller_b})` : "";
+const STATE = {SUBMITTING:"submitting", DEPEND:"waiting", PRIORITY:"waiting", SCHED:"waiting", RUN:"running", CLEANUP:"finishing",
+  COMPLETED:"done", FAILED:"failed", CANCELED:"cancelled", TIMEOUT:"out of time", "NOT SUBMITTED":"not submitted"};
+const when = r => new Date(1000*r.submitted).toLocaleString([], {month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"});
+function gpuRow(r){
+  const steps = r.steps || [], done = steps.filter(x => x.status === "done").length, now = steps.find(x => x.status === "running");
+  const fin = r.summary && r.summary.final, ab = r.summary && r.summary.as_built;
+  const odd = oddRun(r);
+  const state = tag(odd || STATE[r.state] || r.state.toLowerCase(), odd ? "bad" : r.finished_chain ? "good" : r.error ? "bad" : r.state === "RUN" ? "acc" : "");
+  const act = el("div","row"); act.style.margin = "0";
+  const button = (text, fn) => { const b = el("button","ghost small",text);
+    b.setAttribute("aria-label", `${text}: ${r.name}`); b.addEventListener("click", () => guard(b, "#e-gpu", fn)); act.appendChild(b); };
+  if(r.ended && done) button("Open results", () => openRun(r));
+  if(r.ended || !r.job) button("Delete", async () => {
+    if(!confirm(`Delete ${r.name} from ${when(r)}? Its saved results are deleted for good. Its run folder moves to the bin.`)) return;
+    showWorkspace((await run("delete", {run:r.run}, "delete run")).state); await restore(); });
+  if(r.job && !r.ended) button("Cancel", async () => {
+    if(!confirm(`Cancel ${r.name} (${r.job})?`)) return;
+    await run("gpu_cancel", {run:r.run}, "cancel run"); await refreshGpu(); });
+  const [day, hour] = [{month:"short",day:"numeric"}, {hour:"2-digit",minute:"2-digit"}].map(o => new Date(1000*r.submitted).toLocaleString([], o));
+  return [two(day, hour), two(r.name, setupText(r.setup)),
+    two(state, [steps.length ? `${done} of ${steps.length}` + (now && !r.ended ? `, ${now.title.toLowerCase()}` : "") : "",
+      r.started ? (((r.finished || (r.ended ? NaN : Date.now()/1000)) - r.started)/60).toFixed(1).replace("NaN","—")+" min" : ""].filter(Boolean).join(", ")),
+    ab ? fmt(ab.value_eV_per_A2,4) : "—", fin ? two(fmt(fin.value_eV_per_A2,4), fmt(fin.value_J_per_m2,3)+" J/m²") : "—", act];
+}
+async function refreshGpu(){
+  clearTimeout(GPU_TIMER);
+  const g = await getJSON("/api/gpu"), s = $("#u-pot"), was = s.value; s.innerHTML = "";
+  g.presets.forEach(p => s.appendChild(new Option(p.name + (p.gpu_tested === false ? " (checked on CPU only)" : ""), p.key)));
+  if(g.builds.length) s.appendChild(new Option("Your own model", "own")); if(was) s.value = was;
+  const fam = $("#u-fam"), had = fam.value; fam.innerHTML = ""; g.builds.forEach(b => fam.appendChild(new Option(b.family, b.family))); if(had) fam.value = had;
+  gpuOwn();
+  $("#u-nodes").textContent = g.problem || `Your ${g.queue} nodes running or waiting, all projects: ${g.nodes} of ${g.cap}. A run that would pass ${g.cap} is refused.`;
+  $("#b-gpu").disabled = !!g.problem || !(g.presets.length || g.builds.length);
+  const names = x => JSON.stringify(x.map(r => [r.run, r.finished_chain, oddRun(r)])), fresh = names(g.runs) !== names(RUNS);
+  RUNS = g.runs; if(fresh) drawItems();
+  const host = $("#t-gpu"), was_x = host.firstChild ? host.firstChild.scrollLeft : 0, was_open = !!host.querySelector("details[open]"); host.innerHTML = "";
+  if(!g.runs.length) host.appendChild(el("p","hint","No GPU run yet."));
+  else {
+    const t = table(["Submitted","Potential and contact","State","As built eV/Å²","Final eV/Å²",""], g.runs.map(gpuRow));
+    t.classList.add("runs"); host.appendChild(t); t.scrollLeft = was_x;
+    const odd = g.runs.filter(r => bad(r,"final") || bad(r,"start"));
+    if(odd.length){
+      const n = el("div","note"); n.appendChild(el("b",null,"Atoms too close. Do not use these energies:"));
+      odd.forEach(r => { const k = bad(r,"final") ? "final" : "start";
+        n.appendChild(el("div",null,`${when(r)} ${r.name}: ${k === "final" ? "after relaxing" : "as built"}, ${nearText(r.contacts[k])}`)); });
+      host.appendChild(n);
+    }
+    g.runs.filter(r => r.code_changed).forEach(r => host.appendChild(el("div","note",`${when(r)} ${r.name}: the console or worker code changed between submitting and running. The run used the newer code.`)));
+    const failed = g.runs.filter(r => r.error);
+    if(failed.length){
+      const d = el("details","more"); d.open = was_open; d.appendChild(el("summary","",failed.length === 1 ? "Why 1 run failed" : `Why ${failed.length} runs failed`));
+      failed.forEach(r => d.appendChild(el("div","err",`${r.name}, ${r.run}: ${r.error}`))); host.appendChild(d);
+    }
+  }
+  if(g.runs.some(r => r.job && !r.ended)) GPU_TIMER = setTimeout(() => refreshGpu().catch(gpuLost), 10000);
+}
+function gpuOwn(){ $("#f-gown").style.display = $("#u-pot").value === "own" ? "" : "none"; headField($("#u-fam").value, "#f-uhead", "#l-uhead", "#u-head"); }
+["#u-pot","#u-fam"].forEach(i => $(i).addEventListener("change", gpuOwn));
+function gpuLost(e){ $("#e-gpu").textContent = "Lost touch with the console: "+e.message; GPU_TIMER = setTimeout(() => refreshGpu().then(() => { $("#e-gpu").textContent = ""; }).catch(gpuLost), 30000); }
+$("#b-gpu").addEventListener("click", e => guard(e.target, "#e-gpu", async () => {
+  $("#k-gpu").textContent = "";
+  if(!S.matA || !S.matB) throw new Error("Load both sides first (stage 01)");
+  const v = i => $(i).value;
+  const r = await run("gpu_submit", {preset:v("#u-pot"), minutes:num("#u-min"),
+    own_family:v("#u-fam"), own_model:v("#u-model").trim(), own_dtype:v("#u-dtype"), own_head:v("#u-head"),
+    optimizer:v("#o-opt"), bulk_relax_cell:$("#o-cell").checked, thickness:opt("#s-thick"), translation_step:opt("#g-step"),
+    gapscan:$("#u-gap").checked, gaps:v("#z-gaps"), scan_periodic_gap:opt("#z-pgap"), relax_each:$("#z-relax").checked,
+    reference_vacuum:opt("#e-vac"), surface_fmax:opt("#e-fmax"), surface_steps:opt("#e-steps"), material_a:S.matA.id, material_b:S.matB.id,
+    bulk_fmax:num("#o-fmax"), bulk_steps:num("#o-steps"), miller_a:v("#s-miller-a"), miller_b:v("#s-miller-b"),
+    layers:num("#s-layers"), vacuum:num("#s-vacuum"), index_a:S.idxA, index_b:S.idxB, ...searchBody(), ...buildBody(),
+    partition:$("#u-part").checked, points:num("#a-points"), registry:$("#u-reg").checked, registry_steps:num("#g-steps"), seed:v("#g-seed"),
+    relax:$("#u-relax").checked, fmax:num("#x-fmax"), relax_steps:num("#x-steps"), relax_cell:$("#x-cell").checked,
+    formula:v("#e-formula"), n_interfaces:num("#e-nint")}, "submit GPU run");
+  $("#k-gpu").textContent = `Submitted as Flux job ${r.job}.`; await refreshGpu();
+}));
+async function openRun(r){
+  const out = await run("gpu_collect", {run:r.run}, "bring in results"), id = out.ids;
+  showWorkspace(out.state);
+  const it = k => { const i = ITEMS.find(x => x.id === id[k]); return i ? {id:i.id, meta:i.meta} : null; };
+  invalidate("surf"); clean("#r-opt");
+  if(r.setup){ // show the settings this run used, so the stages describe it
+    const u = r.setup; S.idxA = u.index_a; S.idxB = u.index_b;
+    [["#s-miller-a",u.miller_a],["#s-miller-b",u.miller_b],["#s-layers",u.layers],["#b-gap",u.gap],["#s-thick",u.thickness],["#b-pgap",u.periodic_gap],
+      ["#b-sa",u.shift_a],["#b-sb",u.shift_b]].forEach(([i,v]) => { $(i).value = v ?? ""; });
+  }
+  ["A","B"].forEach(s => { const k = s.toLowerCase(); S["mat"+s] = it(`opt_${k}.material`) || S["mat"+s]; S["surf"+s] = it("surf_"+k); drawSurface(s); });
+  drawMaterials();
+  if(it("pot")){ S.pot = it("pot"); drawPotential(); }
+  if(it("search")){ S.search = it("search"); drawSearch(); }
+  const last = it("relax.interface") || it("registry.interface") || it("gapscan.interface") || it("partition.interface") || it("build");
+  if(last) await setInterface(last);
+  if(it("partition")) drawPartition(it("partition").meta);
+  if(it("gapscan")) drawGap(it("gapscan").meta);
+  if(it("registry")) drawRegistry(it("registry").meta);
+  if(it("relax")) drawRelax(it("relax").meta);
+  const e = it("final") || it("as_built"); if(e) drawAdhesion(e.meta);
+  remember();
+  $("#k-gpu").textContent = `${r.name} is now loaded in stages 01 to 07.`;
+}
+
+/* ======================================================================
+   stage 9 — workspace: what is saved, and putting it back
+   ====================================================================== */
+const KINDS = {material:"Material", bulkopt:"Bulk optimisation", surfaces:"Surfaces", sweep:"Orientation sweep", search:"Search",
+  interface:"Interface", potential:"Potential", energy:"Energy", adhesion:"Interfacial energy", relaxation:"Relaxation",
+  registry:"Registry search", partition:"Strain partition", compare:"Comparison", gapscan:"Gap scan"};
+const headline = i => { const m = i.meta;
+  if(i.kind === "adhesion") return fmt(m.value_eV_per_A2,6)+" eV/Å²";
+  if(i.kind === "energy") return fmt(m.total_energy_eV,6)+" eV";
+  if(i.kind === "relaxation") return (m.converged ? "converged, " : "not converged, ")+fmt(m.final_energy_eV,6)+" eV";
+  if(i.kind === "bulkopt") return m.converged ? `a = ${fmt(m.cell_after?.[0],4)} Å${m.n_steps === 0 ? ", unchanged (0 steps)" : ""}` : "not converged";
+  if(i.kind === "registry" || i.kind === "partition") return m.best ? fmt(m.best.value,6)+" eV/Å²" : m.status;
+  if(i.kind === "gapscan") return m.best ? `lowest at ${m.best.gap} Å` : "no usable gap";
+  if(i.kind === "search") return `${m.rows.length} candidates`;
+  if(i.kind === "interface") return `${m.formula}, ${m.n_atoms} atoms`;
+  if(i.kind === "material") return `${m.formula}, ${m.n_atoms} atoms`;
+  return ""; };
+const SLOTS = ["matA","matB","pot","surfA","surfB","sweep","search","iface"];
+let BIN = {count:0}, ITEMS = [], WS = null, PICKED = null;
+/* CALM refuses an interfacial energy when the bulks were optimised with a
+   different potential, and accepts one when they were never optimised. Say
+   which applies before the button is pressed. */
+function mixNote(){
+  const n = $("#n-mix"), p = S.pot && S.pot.meta.label;
+  const off = p ? [["A",S.matA],["B",S.matB]].filter(([,m]) => m && m.meta.optimised_with !== p) : [];
+  n.style.display = off.length ? "" : "none";
+  if(!off.length) return;
+  const other = off.filter(([,m]) => m.meta.optimised_with);
+  n.textContent = other.length
+    ? `Optimised with ${other[0][1].meta.optimised_with}: side ${other.map(o => o[0]).join(" and side ")}. The current potential is ${p}. `+
+      "CALM will refuse an interfacial energy from this mix. Load the crystals again and optimise them with this potential."
+    : `Not optimised with ${p}: side ${off.map(o => o[0]).join(" and side ")}. The lattice mismatch is part of any energy here.`;
+}
+/* The settings that define a contact. Kept with the choices above, so a reload
+   cannot pair one run's terminations with the default gap. */
+const FIELDS = ["#s-miller-a","#s-miller-b","#s-layers","#b-gap","#s-thick","#b-pgap","#b-sa","#b-sb"];
+FIELDS.forEach(i => $(i).addEventListener("change", () => remember()));
+function remember(){
+  mixNote();
+  if(!WS) return;
+  const o = {idxA:S.idxA, idxB:S.idxB, cand:S.cand, fields:FIELDS.map(i => $(i).value)}; SLOTS.forEach(k => { if(S[k]) o[k] = S[k].id; });
+  try { localStorage.setItem("calm-slots-"+WS, JSON.stringify(o)); } catch(e){}
+}
+/* A GPU run brings in about twenty items, so each run is one line that opens.
+   Work done by hand stays in view above them. */
+const OPENED = new Set();
+function itemTable(rows){
+  const t = table(["Made","What","Name","Result","Potential","Saved"], rows.map(i => [
+    new Date(1000*i.created).toLocaleString([], {month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}),
+    KINDS[i.kind]||i.kind, i.meta.label, headline(i), i.meta.calculator||"—",
+    i.storage === "none" ? (() => { const t = tag("numbers only"); t.title = i.note || "CALM has no stored form for this"; return t; })() : tag("yes","good")]),
+    {sel:PICKED ? rows.findIndex(i => i.id === PICKED.id) : -1, pick:n => { PICKED = rows[n];
+      document.querySelectorAll("#t-ws .tablewrap").forEach(o => { if(o !== t) o.querySelectorAll("tr.sel").forEach(x => { x.classList.remove("sel"); x.removeAttribute("aria-selected"); }); });
+      guardQuiet("#e-ws", () => useItem(rows[n])); }});
+  return t;
+}
+function drawItems(){
+  const host = $("#t-ws"), groups = new Map([["",[]]]); host.innerHTML = "";
+  if(!ITEMS.length) return host.appendChild(el("p","hint","Nothing here yet. Load a crystal in stage 01 to begin."));
+  [...ITEMS].sort((a,b) => b.created - a.created).forEach(i => { const k = i.meta.run || "";
+    if(!groups.has(k)) groups.set(k, []); groups.get(k).push(i); });
+  const hand = groups.get(""); groups.delete("");
+  if(hand.length){ host.appendChild(el("h3","sub3",`Made on this page — ${hand.length}`)); host.appendChild(itemTable(hand)); }
+  if(groups.size) host.appendChild(el("h3","sub3",`From GPU runs — ${groups.size}`));
+  [...groups].sort((a,b) => a[0] < b[0] ? 1 : -1).forEach(([name, rows]) => {
+    const run = RUNS.find(r => r.run === name), d = el("details","group"), h = el("summary"), fin = run && run.summary && run.summary.final;
+    h.append(two(run ? run.name : name, run ? `${when(run)}, ${setupText(run.setup)}` : ""));
+    const right = el("span","side"); if(fin) right.append(fmt(fin.value_eV_per_A2,4)+" eV/Å² ");
+    if(run && oddRun(run)) right.append(tag(oddRun(run),"bad"), " "); right.append(el("small",null,`${rows.length} items`)); h.append(right);
+    d.append(h); d.open = OPENED.has(name) || !!(PICKED && PICKED.meta.run === name);
+    const fill = () => { if(d.open && d.children.length === 1) d.append(itemTable(rows)); };
+    fill(); d.addEventListener("toggle", () => { d.open ? OPENED.add(name) : OPENED.delete(name); fill(); }); host.append(d);
+  });
+}
+function showWorkspace(st){
+  ITEMS = st.items; WS = st.workspace; PICKED = ITEMS.find(i => PICKED && i.id === PICKED.id) || null;
+  const s = $("#w-name"); s.innerHTML = ""; st.workspaces.forEach(n => s.appendChild(new Option(n,n))); s.value = WS;
+  const dn = $("#d-name"); dn.innerHTML = ""; st.workspaces.filter(n => n !== WS).forEach(n => dn.appendChild(new Option(n,n)));
+  BIN = st.bin; $("#b-bin").disabled = !BIN.count;
+  $("#h-bin").textContent = BIN.count ? `In the bin: ${BIN.count} item${BIN.count > 1 ? "s" : ""}, ${(BIN.bytes/1e6).toFixed(1)} MB.` : "The bin is empty.";
+  $("#s-ws").textContent = WS; $("#w-path").textContent = "Saved in "+st.path;
+  drawItems();
+  const box = $("#cmp-list"), was = new Set([...box.querySelectorAll("input:checked")].map(i => i.value)), seen = new Set(); box.innerHTML = "";
+  [...ITEMS].reverse().filter(i => i.kind === "potential" && !seen.has(i.scope) && seen.add(i.scope)).forEach(i => {
+    const l = el("label","check"), c = el("input"); c.type = "checkbox"; c.value = i.id; c.checked = was.has(i.id);
+    l.appendChild(c); l.appendChild(el("span",null,i.meta.label)); box.appendChild(l); });
+  if(!box.children.length) box.appendChild(el("p","hint","No potential registered yet."));
+}
+async function refreshWorkspace(){ showWorkspace(await getJSON("/api/state")); }
+async function useItem(i){
+  $("#k-ws").textContent = "";
+  const it = {id:i.id, meta:i.meta}, m = i.meta;
+  const done = t => { $("#k-ws").textContent = t; remember(); };
+  switch(i.kind){
+    case "potential": S.pot = it; newPotential(); drawPotential(); return done("Now the current potential.");
+    case "search": invalidate("surf"); S.search = it; drawSearch(); return done("Now the current search (stage 04).");
+    case "sweep": S.sweep = it; drawSweep(); return done("Shown in stage 03.");
+    case "interface": invalidate("iface"); await setInterface(it); return done("Now the current interface (stage 05).");
+    case "registry": drawRegistry(m); return done("Shown in stage 06.");
+    case "partition": drawPartition(m); return done("Shown in stage 06.");
+    case "gapscan": drawGap(m); return done("Shown in stage 06.");
+    case "relaxation": drawRelax(m); return done("Shown in stage 06.");
+    case "energy": drawEnergy(m); return done("Shown in stage 07.");
+    case "adhesion": drawAdhesion(m); return done("Shown in stage 07.");
+    case "compare": drawCompare(m); return done("Shown in stage 07.");
+    case "material": return askSide(it);
+  }
+}
+function askSide(it){
+  const k = $("#k-ws"); k.textContent = `Use ${it.meta.label} as `;
+  ["A","B"].forEach(s => { const b = el("button","ghost small","side "+s); b.style.marginLeft = "8px";
+    b.addEventListener("click", () => { setMaterial(s, it); k.textContent = `Now side ${s} (stage 01).`; }); k.appendChild(b); });
+}
+async function restore(){
+  invalidate("surf"); S.matA = S.matB = S.pot = null; clean("#r-pot","#r-opt","#w-fig"); drawMaterials();
+  let o = {}; try { o = JSON.parse(localStorage.getItem("calm-slots-"+WS)) || {}; } catch(e){}
+  FIELDS.forEach((i,n) => { $(i).value = (o.fields || [])[n] ?? $(i).defaultValue; });
+  SLOTS.forEach(k => { const i = ITEMS.find(x => x.id === o[k]); if(i) S[k] = {id:i.id, meta:i.meta}; });
+  S.idxA = o.idxA||0; S.idxB = o.idxB||0; S.cand = o.cand||0;
+  drawMaterials(); if(S.pot) drawPotential(); drawSurface("A"); drawSurface("B");
+  if(S.sweep) drawSweep(); if(S.search) drawSearch(); if(S.iface) await setInterface(S.iface);
+  $("#k-gpu").textContent = $("#e-gpu").textContent = ""; await refreshGpu();
+  if(!S.matA && !S.matB) firstCrystals();
+}
+/* A browser that has not opened this workspace before has no choices to put
+   back. Start from the crystals of the latest run, or the last two loaded. */
+function firstCrystals(){
+  const mats = ITEMS.filter(i => i.kind === "material"), raw = mats.filter(i => !i.meta.optimised_with).slice(-2);
+  const u = (RUNS.find(r => r.setup) || {}).setup, get = id => mats.find(i => i.id === id);
+  const pair = u && get(u.material_a) && get(u.material_b) ? [get(u.material_a), get(u.material_b)] : raw;
+  ["A","B"].forEach((s,n) => { if(pair[n]) S["mat"+s] = {id:pair[n].id, meta:pair[n].meta}; });
+  drawMaterials(); mixNote();
+}
+$("#b-ws").addEventListener("click", e => guard(e.target, "#e-ws", async () => {
+  $("#k-ws").textContent = "";
+  const name = $("#w-new").value.trim() || $("#w-name").value;
+  showWorkspace(await run("workspace", {name}, "open workspace")); $("#w-new").value = ""; await restore();
+}));
+$("#b-man").addEventListener("click", e => guard(e.target, "#e-ws", async () => {
+  const r = await run("manifest", {}, "write manifest"); wrote("#k-ws", r); }));
+$("#b-vman").addEventListener("click", e => guard(e.target, "#e-ws", async () => {
+  const {rows} = await run("check_manifests", {}, "check manifests"), h = $("#w-fig"); h.innerHTML = "";
+  h.appendChild(el("p","hint","The latest manifest of each project, compared with the software and files here now."));
+  h.appendChild(checkTable(rows.map(x => ({file:x.project+": "+x.file, status:x.status,
+    detail:Object.entries(x.tally).map(([k,v]) => `${v} ${k}`).join(", ")+(x.detail ? ". "+x.detail : "")})))); }));
+$("#b-trace").addEventListener("click", e => guard(e.target, "#e-ws", async () => {
+  if(!PICKED) throw new Error("Choose a row first");
+  const r = await run("trace", {object_id:PICKED.id}, "history"), h = $("#w-fig"); h.innerHTML = "";
+  h.appendChild(el("h3","sub3","History of "+r.label));
+  h.appendChild(r.rows.length ? table(["","Kind","Name","CALM id ends"], r.rows.map(x => [x.way === "upstream" ? "made from" : "used in", x.kind, x.label || "—", x.id]))
+    : el("p","hint","Nothing else is linked to it.")); }));
+$("#b-del").addEventListener("click", e => guard(e.target, "#e-ws", async () => {
+  if(!PICKED) throw new Error("Choose a row first");
+  if(!confirm(`Delete "${PICKED.meta.label}" for good? This cannot be undone.`)) return;
+  const r = await run("delete", {ids:[PICKED.id]}, "delete"); PICKED = null;
+  showWorkspace(r.state); await restore(); $("#k-ws").textContent = "Deleted."; }));
+$("#b-dws").addEventListener("click", e => guard(e.target, "#e-dws", async () => {
+  $("#k-dws").textContent = ""; const name = $("#d-name").value;
+  if(!name) throw new Error("There is no other workspace to delete");
+  if($("#d-type").value !== name) throw new Error(`Type ${name} in the box to confirm`);
+  const r = await run("delete_workspace", {name}, "delete workspace"); $("#d-type").value = "";
+  showWorkspace(r.state); $("#k-dws").textContent = `${name} moved to the bin: ${r.moved_to}`; }));
+$("#b-bin").addEventListener("click", e => guard(e.target, "#e-dws", async () => {
+  $("#k-dws").textContent = "";
+  if(!confirm(`Permanently delete ${BIN.count} item(s) in the bin? This cannot be undone.`)) return;
+  await run("empty_bin", {count:BIN.count}, "empty bin"); await refreshWorkspace(); $("#k-dws").textContent = "Bin emptied."; }));
+$("#b-fig").addEventListener("click", e => guard(e.target, "#e-ws", async () => {
+  const ok = ["search","partition","registry","interface","relaxation"];
+  if(!PICKED || !ok.includes(PICKED.kind)) throw new Error("Choose a search, interface, registry, strain partition or relaxation row first.");
+  const r = await run("plot", {object_id:PICKED.id}, "CALM figure"), host = $("#w-fig"); host.innerHTML = "";
+  const url = URL.createObjectURL(new Blob([r.svg],{type:"image/svg+xml"})), f = el("div","fig"), im = el("img");
+  im.src = url; im.alt = "CALM figure: "+PICKED.meta.label; f.appendChild(im); host.appendChild(f);
+  const a = el("a","hint","Download SVG"); a.href = url; a.download = r.name; host.appendChild(a);
+}));
+
+/* ======================================================================
+   side panel — one rAF loop draws the line, moves the rider and keeps each
+   stage's own line of text current
+   ====================================================================== */
+const STAGES = ["#home","#st-material","#st-potential","#st-surfaces","#st-search","#st-build","#st-refine","#st-energy","#st-gpu","#st-work"];
+const RUN_OVER = ["COMPLETED","FAILED","CANCELED","TIMEOUT","NOT SUBMITTED"];
+/* What each stage holds now: [text, has a result, needs care]. Read from the
+   same state the stages draw from, so the panel cannot disagree with them. */
+function stageNow(){
+  const drawn = i => $(i).children.length > 0, near = $("#n-near").style.display !== "none";
+  const face = (s,i) => { const r = s.meta.rows[i]; return r ? "("+hkl(r.miller)+")" : "—"; };
+  const mats = [S.matA, S.matB].map(m => m ? m.meta.formula : "none");
+  const refined = [["#c-gap","gap"],["#c-reg","registry"],["#c-part","strain"],["#r-relax","relaxation"]].filter(x => drawn(x[0])).map(x => x[1]);
+  const big = document.querySelector("#r-energy .big"), v = big ? parseFloat(big.textContent) : NaN;
+  const unit = big && big.previousElementSibling.textContent.includes("/Å²") ? " eV/Å²" : " eV total";
+  const live = RUNS.filter(r => !RUN_OVER.includes(r.state)).length, c = S.search && S.search.meta.rows;
+  return [
+    [S.env ? "CALM "+(S.env.calm_version || "absent")+" on "+(S.env.host || "?") : "Reaching the server…"],
+    S.matA || S.matB ? [mats.join(" and "), !!(S.matA && S.matB)] : ["No crystals yet"],
+    S.pot ? [S.pot.meta.label, true] : ["None chosen"],
+    S.surfA && S.surfB ? [face(S.surfA,S.idxA)+" on "+face(S.surfB,S.idxB), true] : ["Not cut"],
+    c ? (c.length ? [c.length+(c.length === 1 ? " candidate" : " candidates"), true] : ["No candidate found", false, true]) : ["Not searched"],
+    S.iface ? [S.iface.meta.n_atoms+" atoms"+(near ? ", some too close" : ""), true, near] : ["Not built"],
+    refined.length ? ["Done: "+refined.join(", "), true] : ["Nothing run"],
+    big ? [fmt(v,4)+unit+(near ? ", atoms too close" : ""), true, near] : drawn("#c-cmp") ? ["Potentials compared", true] : ["No number yet"],
+    live ? [live+" running or waiting", true] : RUNS.length ? [RUNS.length+(RUNS.length === 1 ? " run" : " runs"), true] : ["No runs"],
+    ITEMS.length ? [ITEMS.length+(ITEMS.length === 1 ? " item" : " items"), true] : ["Nothing saved"]];
+}
+(function side(){
+  const root = document.documentElement, panel = $("#side"), btn = $("#side-btn"), list = $("#side-track"),
+        track = $("#track"), drawn = $("#drawn"), rider = $("#rider"), X = 25;
+  const links = [...list.querySelectorAll("a")], notes = links.map(a => a.querySelector("small"));
+  const NS = "http://www.w3.org/2000/svg", nodes = links.map(() => { const c = document.createElementNS(NS,"circle");
+    c.setAttribute("cx",X); c.setAttribute("r",5); c.setAttribute("class","node"); $("#nodes").appendChild(c); return c; });
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)"), wide = matchMedia("(min-width:1080px)");
+
+  /* The path is drawn through the middle of each link, whatever its height. */
+  let at = null, len = 0, high = 0;
+  function layout(){
+    high = list.offsetHeight; if(!high){ at = null; return; }
+    const ys = links.map(a => a.offsetTop + a.offsetHeight/2);
+    let d = `M ${X} 0`, y0 = 0;
+    ys.forEach((y,i) => { const b = i % 2 ? -9 : 9, h = y - y0;
+      d += ` C ${X+b} ${y0+h*.35}, ${X+b} ${y0+h*.65}, ${X} ${y}`; y0 = y; nodes[i].setAttribute("cy", y); });
+    track.setAttribute("d", d); drawn.setAttribute("d", d);
+    len = drawn.getTotalLength(); drawn.style.strokeDasharray = len;
+    at = [0, ...ys.map(y => { let a = 0, b = len;
+      while(b - a > .5){ const m = (a+b)/2; drawn.getPointAtLength(m).y < y ? a = m : b = m; } return a; })];
+    at[at.length-1] = len; at.push(len);
+  }
+  new ResizeObserver(layout).observe(list); layout();
+
+  let target = 0, cur = 0, tick = 0, active = -2;
+  function measure(){
+    // Which stage is being read, and how far through it: 1 is the first node.
+    // The reading line sits a third of the way down, and slides to the bottom
+    // over the last screen so the final stage can be reached.
+    const left = root.scrollHeight - innerHeight - scrollY;
+    const line = innerHeight*Math.max(.35, 1 - Math.max(0,left)/innerHeight);
+    const box = STAGES.map(q => document.querySelector(q).getBoundingClientRect());
+    const tops = [Math.min(box[0].top - 1, -scrollY), ...box.map(b => b.top), box[box.length-1].bottom];
+    let i = 0; while(i < STAGES.length && tops[i+1] <= line) i++;
+    target = i + Math.max(0, Math.min(1, (line - tops[i]) / Math.max(1, tops[i+1] - tops[i])));
+  }
+  function write(){
+    $("#side-ws").textContent = WS || "…";
+    stageNow().forEach(([text, has, warn], i) => {
+      if(notes[i].textContent !== text){ notes[i].textContent = text; notes[i].title = text; }
+      links[i].classList.toggle("has", !!has); links[i].classList.toggle("warn", !!warn);
+      nodes[i].classList.toggle("has", !!has);
+    });
+  }
+  function frame(){
+    if(at){
+      measure();
+      cur = reduce.matches ? target : cur + (target - cur)*0.09;
+      const k = Math.min(at.length-2, Math.floor(cur)), pos = at[k] + (at[k+1]-at[k])*(cur-k);
+      drawn.style.strokeDashoffset = String(len - pos);
+      const pt = drawn.getPointAtLength(pos);
+      rider.setAttribute("cx", pt.x); rider.setAttribute("cy", pt.y);
+      nodes.forEach((n,i) => n.classList.toggle("lit", i + 1 <= cur + .02));
+      const now = Math.min(STAGES.length, Math.floor(target)) - 1;
+      if(now !== active){ active = now; links.forEach((a,i) => i === now ? a.setAttribute("aria-current","step") : a.removeAttribute("aria-current"));
+        // keep the current stage in sight when the list itself has to scroll
+        const box = list.parentElement, a = links[Math.max(0,now)];
+        if(a.offsetTop < box.scrollTop || a.offsetTop + a.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = a.offsetTop - box.clientHeight/2; }
+      if(tick++ % 12 === 0) write();
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  const shown = () => wide.matches ? !root.classList.contains("side-off") : root.classList.contains("side-open");
+  const sync = () => btn.setAttribute("aria-expanded", String(shown()));
+  function drawer(open, focus){ root.classList.toggle("side-open", open); sync();
+    if(focus) open ? links[Math.max(0,active)].focus({preventScroll:true}) : btn.focus({preventScroll:true}); }
+  btn.addEventListener("click", () => {
+    if(!wide.matches) return drawer(!root.classList.contains("side-open"), true);
+    const off = root.classList.toggle("side-off"); sync();
+    try { localStorage.setItem("calm-side", off ? "off" : "on"); } catch(e){}
+  });
+  $("#side-shade").addEventListener("click", () => drawer(false, true));
+  document.addEventListener("keydown", ev => { if(ev.key === "Escape" && root.classList.contains("side-open")) drawer(false, true); });
+  document.addEventListener("focusin", ev => { if(root.classList.contains("side-open") && !panel.contains(ev.target) && ev.target !== btn) drawer(false); });
+  wide.addEventListener("change", () => { root.classList.remove("side-open"); sync(); });
+  function go(q){
+    drawer(false); if(q === "#home") playHome();
+    const st = document.querySelector(q), h = st.querySelector("h1,h2"); h.tabIndex = -1; h.focus({preventScroll:true});
+    // offsetTop, not the drawn position: a stage still fading in is drawn 16 px low
+    scrollTo({top: Math.max(0, st.offsetTop - 52), behavior: reduce.matches ? "auto" : "smooth"});
+  }
+  [...links, ...document.querySelectorAll(".can a")].forEach(a => a.addEventListener("click", ev => {
+    if(ev.metaKey || ev.ctrlKey || ev.shiftKey) return;
+    ev.preventDefault(); go(a.getAttribute("href"));
+  }));
+  $("#b-start").addEventListener("click", () => go("#st-material"));
+  sync();
+})();
+
+/* reveals that never leave a blank page */
+const io = new IntersectionObserver(es => es.forEach(e => {
+  if(e.isIntersecting){ e.target.classList.add("in"); io.unobserve(e.target); }
+}), {rootMargin:"0px 0px -8% 0px"});
+document.querySelectorAll(".rv").forEach(n => io.observe(n));
+
+/* log tray */
+$("#tray-bar").addEventListener("click", () => $("#tray").classList.toggle("open"));
+$("#tray-bar").setAttribute("role","button"); $("#tray-bar").tabIndex = 0; $("#tray-bar").setAttribute("aria-label","Job log");
+$("#tray-bar").addEventListener("keydown", ev => { if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); $("#tray").classList.toggle("open"); } });
+document.querySelectorAll(".err").forEach(n => n.setAttribute("role","alert"));
+
+
+/* ======================================================================
+   home — two lattices arrive from opposite sides, drift into registry and lock
+   into a coincident cell: the thing CALM does, as the thing you watch. The
+   spacings are schematic (a 4:5 beat, chosen to be legible). It plays once on
+   load and again when Home is chosen, then rests on the locked cell.
+   ====================================================================== */
+const [playHome, paintHome] = (function home(){
+  const cv = $("#home-c"), ctx = cv.getContext("2d");
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  /* timeline, ms */
+  const T_TRAVEL = 2150, T_LOCK = 2300, T_CELL = 2620, T_END = 3300;
+  const ROWS = 4, PERIOD0 = 232, A_A0 = 58, A_B0 = 46.4;   /* 4*58 === 5*46.4 === 232: the beat */
+  let W = 0, H = 0, K = 1, PAL = null, t0 = performance.now(), now = 0, loop = 0;
+  const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
+  const easeOut = t => 1 - Math.pow(1-t, 3);
+  const easeIO  = t => t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
+
+  /* one block of close-packed rows receding from the interface */
+  function block(cx, cy, edgeY, a, dir, colour, rot, dx, alpha, glow, rad, gap){
+    ctx.save();
+    ctx.translate(cx, cy); ctx.rotate(rot); ctx.translate(-cx, -cy);
+    const n = Math.ceil(W / a) + 6;
+    for(let r = 0; r < ROWS; r++){
+      const y = edgeY + dir * r * gap, off = ((r % 2) ? a/2 : 0) + dx, fade = alpha * (1 - r*0.17);
+      for(let k = -n; k <= n; k++){
+        const x = cx + k*a + off;
+        if(x < -40 || x > W+40) continue;
+        ctx.beginPath(); ctx.arc(x, y, rad, 0, 6.2832);
+        ctx.fillStyle = colour;
+        ctx.globalAlpha = fade * 0.22; ctx.fill();
+        ctx.globalAlpha = fade * (r === 0 ? 0.95 : 0.5);
+        ctx.lineWidth = 1.4; ctx.strokeStyle = colour; ctx.stroke();
+        if(glow > 0 && r === 0){
+          ctx.globalAlpha = fade * glow;
+          ctx.beginPath(); ctx.arc(x, y, rad + 6*glow, 0, 6.2832);
+          ctx.lineWidth = 1; ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function paint(t){
+    ctx.clearRect(0, 0, W, H);
+    const a_a = A_A0*K, a_b = A_B0*K, per = PERIOD0*K, rad = 8.5*K, gap = 30*K;
+    const cellH = 2*(20*K + (ROWS-1)*gap) + 26*K, cx = W/2, cy = H/2;
+    const p       = easeOut(clamp01(t / T_TRAVEL));
+    const appear  = clamp01(t / 520);
+    const halfGap = 20*K + (H*0.75 + 120) * (1 - p);
+    const rot     = (1 - p) * 0.19;                   /* B arrives askew */
+    const drift   = (1 - easeIO(clamp01(t / T_TRAVEL))) * a_b * 1.6;
+    const lock    = clamp01((t - T_LOCK) / 440);
+    const glow    = lock > 0 ? Math.sin(Math.PI * clamp01((t - T_LOCK)/600)) * 0.8 : 0;
+
+    /* the coincidence guides, once the sides are in registry */
+    if(lock > 0){
+      const reach = easeOut(lock) * (W/2 + per);
+      ctx.save(); ctx.globalAlpha = 0.30 * lock;
+      ctx.strokeStyle = PAL.accent; ctx.lineWidth = 1; ctx.setLineDash([3, 7]);
+      for(let m = -9; m <= 9; m++){
+        const x = cx + m*per;
+        if(Math.abs(x - cx) > reach || x < -10 || x > W+10) continue;
+        ctx.beginPath(); ctx.moveTo(x, cy - cellH/2 - 14); ctx.lineTo(x, cy + cellH/2 + 14); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    block(cx, cy, cy - halfGap, a_a, -1, PAL.sideA, 0,   0,     appear, glow, rad, gap);
+    block(cx, cy, cy + halfGap, a_b, +1, PAL.sideB, rot, drift, appear, glow, rad, gap);
+
+    /* the interface itself, sweeping out from the centre on lock */
+    if(lock > 0){
+      const half = easeOut(lock) * W * 0.62, g = ctx.createLinearGradient(cx - half, 0, cx + half, 0);
+      g.addColorStop(0,   `rgba(${PAL.accentRGB},0)`);
+      g.addColorStop(0.5, `rgba(${PAL.accentRGB},0.85)`);
+      g.addColorStop(1,   `rgba(${PAL.accentRGB},0)`);
+      ctx.strokeStyle = g; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(cx - half, cy); ctx.lineTo(cx + half, cy); ctx.stroke();
+    }
+    /* the coincident cell, drawn last */
+    const cell = clamp01((t - T_CELL) / 560);
+    if(cell > 0){
+      const perim = 2*(per + cellH);
+      ctx.save(); ctx.strokeStyle = PAL.accent; ctx.lineWidth = 1.3; ctx.globalAlpha = 0.9;
+      ctx.setLineDash([easeOut(cell) * perim, perim]); ctx.strokeRect(cx - per/2, cy - cellH/2, per, cellH);
+      ctx.restore();
+    }
+  }
+  function redraw(){ PAL = palette(); paint(now); }
+  function size(){
+    const dpr = Math.min(2, devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight;
+    if(!w || !h) return;
+    W = w; H = h; cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    K = Math.min(1, H/290, Math.max(0.58, W/980));   /* the whole cell always fits the height */
+    redraw();
+  }
+  function frame(){
+    now = still.matches ? T_END : Math.min(T_END, performance.now() - t0); paint(now);
+    loop = now < T_END ? requestAnimationFrame(frame) : 0;
+  }
+  function play(){ cancelAnimationFrame(loop); t0 = performance.now(); frame(); }
+  new ResizeObserver(size).observe(cv); size(); play();
+  return [play, redraw];
+})();
+
+/* ---------------------------------------------------------------- theme */
+function applyTheme(t){
+  const dark = t === "dark";
+  document.documentElement.classList.toggle("dark", dark);
+  try { localStorage.setItem("calm-theme", t); } catch(e){}
+  const b = $("#theme-btn");
+  b.textContent = dark ? "Light" : "Dark";
+  b.setAttribute("aria-label", dark ? "Switch to the light theme"
+                                    : "Switch to the dark theme");
+  /* the canvas holds pixels, not styles: it has to be repainted by hand */
+  drawView($("#view")); paintHome();
+}
+$("#theme-btn").addEventListener("click", () =>
+  applyTheme(document.documentElement.classList.contains("dark") ? "light" : "dark"));
+applyTheme(document.documentElement.classList.contains("dark") ? "dark" : "light");
+
+loadStatus().then(refreshWorkspace).then(restore)
+  .catch(e => { $("#e-mat").textContent = "Could not load the console: " + e.message; });
+</script>
+</body>
+</html>

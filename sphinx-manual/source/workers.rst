@@ -18,6 +18,8 @@ Read this page if you want to use a machine-learned interatomic potential (MLIP)
 
 Run CALM in one Python session and keep each MLIP in its own local Conda prefix. Start with **CHGNet on CPU**. The pinned package contains the checkpoint, and on the Apple M1 Max used for the macOS tests the four-atom test took less time on CPU than on MPS. Use your own system size to choose a device.
 
+A local web interface that drives these workers is in ``calm-gui/`` in the repository; see its README.
+
 .. _sec-workers-families-and-platforms:
 
 Families and platforms

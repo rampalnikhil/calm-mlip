@@ -8,6 +8,8 @@ Read this page if you want to use a machine-learned interatomic potential (MLIP)
 
 Run CALM in one Python session and keep each MLIP in its own local Conda prefix. Start with **CHGNet on CPU**. The pinned package contains the checkpoint, and on the Apple M1 Max used for the macOS tests the four-atom test took less time on CPU than on MPS. Use your own system size to choose a device.
 
+A local web interface that drives these workers is in `calm-gui/` in the repository; see its README.
+
 ## Families and platforms
 
 Choose the family first, then the recipe for your platform. `calm.Potential.isolated` accepts twelve family names. The table lists the eleven that load a checkpoint, with the devices and dtypes that registration accepts for each and the recipe files in `environments/workers/`. The twelfth, `ase`, runs ASE's EMT from the host environment's own prefix on `cpu` with `float64`; it takes no checkpoint and needs no recipe.

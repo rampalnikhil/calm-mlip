@@ -47,6 +47,7 @@ def test_repository_root_checker_accepts_the_current_tree() -> None:
         "archive",
         "benchmarks",
         "calm",
+        "calm-gui",
         "conda-recipe",
         "design",
         "docs",

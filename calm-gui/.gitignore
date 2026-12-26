@@ -1,0 +1,6 @@
+.access-url
+*.pid
+__pycache__/
+projects/
+exports/
+models/

@@ -21,6 +21,7 @@
     "archive": "Deliberate historical evidence excluded from active package ownership.",
     "benchmarks": "Repository-only benchmark and qualification workloads.",
     "calm": "Installable Python package.",
+    "calm-gui": "CALM Console: a local web interface to CALM and its isolated MLIP workers for an HPC login node.",
     "conda-recipe": "Local conda package recipe and package-build guidance.",
     "design": "Maintainer-facing target architecture and public API design specifications.",
     "docs": "Historical Markdown fixtures and scientific figure generation inputs.",

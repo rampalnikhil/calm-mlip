@@ -121,6 +121,15 @@ Run each route from the checkout root with a fresh outputs directory.
 Geometric rankings describe the match. Energy comparisons use explicit
 reference states for the same calculator and interface.
 
+## CALM Console
+
+[`calm-gui`](calm-gui/README.md) is a web page for running CALM without
+writing Python, served from a workstation or an HPC login node. You load two
+crystals, choose a potential, build and relax an interface, and get its work
+of separation. Work is saved as you go. The server uses only the Python
+standard library and listens on localhost behind an access token. Its README
+is its documentation; the console is not part of the Sphinx manual.
+
 ## Release status and compatibility
 
 This checkout contains CALM 2.0. For published versions and release
