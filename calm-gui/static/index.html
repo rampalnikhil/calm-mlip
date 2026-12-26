@@ -115,49 +115,52 @@ h1 .serif{font-family:"Instrument Serif",Georgia,"Times New Roman",serif;font-st
   text-transform:none;font-weight:500;font-variant-numeric:tabular-nums;margin-top:5px}
 
 /* ------------------------------------------------------------ side panel
-   The scroll moment lives here: the pipeline draws itself down the list and a
-   rider marks the stage being read. Each stage also shows what it holds now.
-   Wide screens dock it (html.side-off hides it); narrow ones open it as a
-   drawer (html.side-open). */
+   Home and the stages in three groups, then the parts of the section being
+   read, with a dot that moves down a line as the page scrolls. Wide screens
+   dock it (html.side-off hides it); narrow ones open it as a drawer
+   (html.side-open). */
 .shell{max-width:1180px;margin:0 auto;padding:0 28px 140px}
 main{min-width:0}
 .sidepanel{position:fixed;top:52px;bottom:34px;left:0;width:264px;z-index:50;
-  display:flex;flex-direction:column;background:var(--ink-2);border-right:1px solid var(--line)}
-.side-ws{flex:none;padding:16px 20px 12px;font-family:var(--mono);font-size:10px;letter-spacing:.14em;
-  text-transform:uppercase;color:var(--faint)}
-.side-ws b{display:block;margin-top:3px;font-family:var(--sans);font-size:14px;font-weight:600;
-  letter-spacing:-0.01em;text-transform:none;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.side-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
-.side-track{position:relative;display:flex;flex-direction:column;min-height:100%;max-height:680px;padding:4px 0 10px}
-.side-track svg{position:absolute;left:0;top:0;width:52px;height:100%;overflow:visible;pointer-events:none}
-.side-track .track{stroke:var(--line-2);stroke-width:1.5;fill:none}
-.side-track .drawn{stroke:var(--accent);stroke-width:1.5;fill:none}
-.side-track .node{fill:var(--ink-2);stroke:var(--line-2);stroke-width:1.5}
-.side-track .node.lit{stroke:var(--accent)}
-.side-track .node.has{fill:var(--accent);stroke:var(--accent)}
-.side-track .rider{fill:none;stroke:var(--accent);stroke-width:1.5}
-.side-track a{flex:1 0 44px;display:flex;flex-direction:column;justify-content:center;min-width:0;
-  margin:0 10px 0 44px;padding:3px 10px;border-radius:6px;color:var(--muted);text-decoration:none;
+  display:flex;flex-direction:column;background:var(--ink);border-right:1px solid var(--line)}
+.side-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:10px 12px 16px}
+.sidepanel button{background:transparent;font-family:var(--sans);font-size:14px;font-weight:400;letter-spacing:-0.01em;
+  text-transform:none;cursor:pointer}
+.side-hide{border:0;border-radius:8px;padding:6px 10px;color:var(--faint)}
+.side-hide:hover{color:var(--text);background:var(--panel-2);filter:none}
+.side-g{padding:12px 0 10px;border-bottom:1px solid var(--line)}
+.side-h{display:flex;justify-content:space-between;align-items:baseline;padding:0 10px 5px;font-size:15px;
+  font-weight:700;line-height:1.4;letter-spacing:-0.015em;color:var(--text)}
+.side-h output{font-size:12.5px;font-weight:400;letter-spacing:0;color:var(--faint);font-variant-numeric:tabular-nums}
+.sidepanel a{display:block;color:var(--muted);text-decoration:none;font-size:14px;line-height:20px;border-radius:8px;
   transition:color .2s var(--ease),background-color .2s var(--ease)}
-.side-track a:hover{background:var(--panel-2);color:var(--text)}
-.side-track a[aria-current]{background:var(--sel);color:var(--text)}
-.side-track a span{font-size:13px;font-weight:500;line-height:1.35}
-.side-track a small{font-size:11.5px;line-height:1.35;color:var(--faint);overflow:hidden;
-  text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
-.side-track a.has small{color:var(--accent)}
-.side-track a.warn small{color:var(--warn)}
-.sidebtn{flex:none}
+.sidepanel a:hover{color:var(--text)}
+.side-g a{padding:4px 10px 4px 20px}
+.side-g a:hover{background:var(--panel-2)}
+.side-g a[aria-current]{background:var(--sel);color:var(--accent);font-weight:600}
+.side-on{padding-top:14px}
+.side-here{position:relative}
+.side-here a{padding:5px 10px 5px 30px}
+.side-here a[aria-current]{color:var(--accent);font-weight:600}
+.side-here i{position:absolute;left:14px;top:15px;width:2px;border-radius:2px;background:var(--line);pointer-events:none}
+.side-here i.done{background:var(--accent)}
+.side-here i.at{left:10px;top:10px;width:10px;height:10px;border-radius:999px;background:var(--accent)}
+.side-foot{flex:none;padding:10px 12px 14px}
+.sidepanel .side-theme{border:1px solid var(--line-2);border-radius:999px;padding:7px 14px;background:var(--panel);color:var(--text)}
+.side-theme:hover{border-color:var(--accent);filter:none}
 .side-shade{display:none}
 .stage{scroll-margin-top:52px}
-.stage h2:focus{outline:none}
+.stage h2:focus,.stage h3:focus,.home [data-part]:focus{outline:none}
 @media (min-width:1080px){
   html:not(.side-off) .home,html:not(.side-off) .shell{margin-left:max(264px,calc((100vw + 264px - 1180px)/2))}
   .side-off .sidepanel{display:none}
+  html:not(.side-off) .sidebtn{display:none}
 }
 @media (max-width:1079px){
   .sidepanel{width:min(300px,86vw);visibility:hidden;transform:translateX(-100%);
     transition:transform .35s cubic-bezier(0.65,0,0.35,1),visibility 0s .35s}
   .side-open .sidepanel{visibility:visible;transform:none;transition:transform .35s cubic-bezier(0.65,0,0.35,1)}
+  .side-open .sidebtn{visibility:hidden}
   .side-open .side-shade{display:block;position:fixed;inset:52px 0 34px;z-index:49;background:var(--ink);opacity:.72}
 }
 
@@ -347,17 +350,17 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
 <script>
 (function(){
   var c = " js";
-  /* LIGHT is the default: the page opens light unless this browser has been
-     switched before. prefers-color-scheme is deliberately NOT consulted —
-     the default is a decision about this page, not about the OS. */
-  try { if (localStorage.getItem("calm-theme") === "dark") c += " dark";
+  /* LIGHT is the default: the page opens light unless this browser has chosen
+     otherwise. The system setting is followed only when "system" is chosen. */
+  try { var t = localStorage.getItem("calm-theme");
+        if (t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches)) c += " dark";
         if (localStorage.getItem("calm-side") === "off") c += " side-off"; } catch(e){}
   document.documentElement.className += c;
 })();
 </script>
 
 <header>
-  <button class="themebtn sidebtn" id="side-btn" type="button" aria-controls="side" aria-expanded="true">Stages</button>
+  <button class="themebtn sidebtn" id="side-btn" type="button" aria-controls="side" aria-expanded="true">Show panel</button>
   <div class="brand">CALM <em>Console</em></div>
   <div class="hstat">
     <span><i class="dot" id="d-calm"></i>CALM <b id="s-calm">…</b></span>
@@ -366,32 +369,39 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
     <span>PREFIXES <b id="s-prefixes">…</b></span>
     <span>WORKSPACE <b id="s-ws">…</b></span>
   </div>
-  <button class="themebtn" id="theme-btn" type="button">Dark</button>
 </header>
 
 <nav class="sidepanel" id="side" aria-label="Home and stages">
-  <div class="side-ws">Workspace<b id="side-ws">&hellip;</b></div>
   <div class="side-list">
-    <!-- the scroll moment: the pipeline draws itself, a rider marks the stage -->
-    <div class="side-track" id="side-track">
-      <svg id="rail" aria-hidden="true">
-        <path class="track" id="track" d="" />
-        <path class="drawn" id="drawn" d="" />
-        <g id="nodes"></g>
-        <circle class="rider" id="rider" r="9" />
-      </svg>
-      <a href="#home"><span>Home</span><small>&nbsp;</small></a>
-      <a href="#st-material"><span>01 Materials</span><small>&nbsp;</small></a>
-      <a href="#st-potential"><span>02 Potential</span><small>&nbsp;</small></a>
-      <a href="#st-surfaces"><span>03 Surfaces</span><small>&nbsp;</small></a>
-      <a href="#st-search"><span>04 Search</span><small>&nbsp;</small></a>
-      <a href="#st-build"><span>05 Build</span><small>&nbsp;</small></a>
-      <a href="#st-refine"><span>06 Refine</span><small>&nbsp;</small></a>
-      <a href="#st-energy"><span>07 Energy</span><small>&nbsp;</small></a>
-      <a href="#st-gpu"><span>08 GPU runs</span><small>&nbsp;</small></a>
-      <a href="#st-work"><span>09 Saved work</span><small>&nbsp;</small></a>
+    <button class="side-hide" id="side-hide" type="button">Hide panel</button>
+    <div id="side-track">
+      <div class="side-g" role="group" aria-labelledby="sg-1">
+        <div class="side-h" id="sg-1">Prepare &amp; match</div>
+        <a href="#home">Home</a>
+        <a href="#st-material">Materials</a>
+        <a href="#st-potential">Potential</a>
+        <a href="#st-surfaces">Surfaces</a>
+        <a href="#st-search">Search</a>
+      </div>
+      <div class="side-g" role="group" aria-labelledby="sg-2">
+        <div class="side-h" id="sg-2">Build &amp; measure</div>
+        <a href="#st-build">Build</a>
+        <a href="#st-refine">Refine</a>
+        <a href="#st-energy">Energy</a>
+      </div>
+      <div class="side-g" role="group" aria-labelledby="sg-3">
+        <div class="side-h" id="sg-3">Run &amp; save</div>
+        <a href="#st-gpu">GPU runs</a>
+        <a href="#st-work">Saved work</a>
+      </div>
+    </div>
+    <div class="side-on" role="group" aria-labelledby="sg-4">
+      <div class="side-h"><span id="sg-4">On this page</span><output id="side-pct" aria-live="off">0%</output></div>
+      <!-- the scroll moment: the dot runs down the parts of the section being read -->
+      <div class="side-here" id="side-here"></div>
     </div>
   </div>
+  <div class="side-foot"><button class="side-theme" id="theme-btn" type="button">Theme: light</button></div>
 </nav>
 <div class="side-shade" id="side-shade"></div>
 
@@ -399,7 +409,7 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
   <canvas id="home-c" role="img" aria-label="Two crystal lattices slide together and lock into a shared repeating cell."></canvas>
   <div class="eyebrow">Canonicalized affine-invariant lattice matching</div>
   <h1>CALM matches two crystals, builds their interface, and computes the energy that <span class="serif">holds</span> it together.</h1>
-  <ul class="can">
+  <ul class="can" data-part="What it does">
     <li><a href="#st-search"><b>Match</b>Finds the cells two crystal faces share, ranked by strain and size.</a></li>
     <li><a href="#st-build"><b>Build</b>Makes a periodic interface with the strain, gap and shift you set.</a></li>
     <li><a href="#st-refine"><b>Refine</b>Scans the gap, the sliding and the strain sharing, then relaxes the atoms.</a></li>
@@ -408,7 +418,7 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
     <li><a href="#st-gpu"><b>Run on a GPU</b>Sends the whole chain to a GPU node and saves what comes back.</a></li>
   </ul>
   <button id="b-start" type="button">Start with two crystals</button>
-  <div class="readouts">
+  <div class="readouts" data-part="This installation">
     <div>Worker families<b id="r-families">—</b></div>
     <div>Worker recipes<b id="r-recipes">—</b></div>
     <div>Checkpoints staged<b id="r-ckpt">—</b></div>
@@ -1823,12 +1833,12 @@ $("#b-fig").addEventListener("click", e => guard(e.target, "#e-ws", async () => 
 }));
 
 /* ======================================================================
-   side panel — one rAF loop draws the line, moves the rider and keeps each
-   stage's own line of text current
+   side panel — one rAF loop marks the section and the part being read, moves
+   the dot, and keeps each stage's tooltip current
    ====================================================================== */
 const STAGES = ["#home","#st-material","#st-potential","#st-surfaces","#st-search","#st-build","#st-refine","#st-energy","#st-gpu","#st-work"];
 const RUN_OVER = ["COMPLETED","FAILED","CANCELED","TIMEOUT","NOT SUBMITTED"];
-/* What each stage holds now: [text, has a result, needs care]. Read from the
+/* What each stage holds now, shown when the pointer rests on its link. Read from the
    same state the stages draw from, so the panel cannot disagree with them. */
 function stageNow(){
   const drawn = i => $(i).children.length > 0, near = $("#n-near").style.display !== "none";
@@ -1852,63 +1862,66 @@ function stageNow(){
 }
 (function side(){
   const root = document.documentElement, panel = $("#side"), btn = $("#side-btn"), list = $("#side-track"),
-        track = $("#track"), drawn = $("#drawn"), rider = $("#rider"), X = 25;
-  const links = [...list.querySelectorAll("a")], notes = links.map(a => a.querySelector("small"));
-  const NS = "http://www.w3.org/2000/svg", nodes = links.map(() => { const c = document.createElementNS(NS,"circle");
-    c.setAttribute("cx",X); c.setAttribute("r",5); c.setAttribute("class","node"); $("#nodes").appendChild(c); return c; });
+        here = $("#side-here"), pct = $("#side-pct"), box = list.parentElement;
+  const links = [...list.querySelectorAll("a")], secs = STAGES.map(q => document.querySelector(q));
   const reduce = matchMedia("(prefers-reduced-motion: reduce)"), wide = matchMedia("(min-width:1080px)");
 
-  /* The path is drawn through the middle of each link, whatever its height. */
-  let at = null, len = 0, high = 0;
-  function layout(){
-    high = list.offsetHeight; if(!high){ at = null; return; }
-    const ys = links.map(a => a.offsetTop + a.offsetHeight/2);
-    let d = `M ${X} 0`, y0 = 0;
-    ys.forEach((y,i) => { const b = i % 2 ? -9 : 9, h = y - y0;
-      d += ` C ${X+b} ${y0+h*.35}, ${X+b} ${y0+h*.65}, ${X} ${y}`; y0 = y; nodes[i].setAttribute("cy", y); });
-    track.setAttribute("d", d); drawn.setAttribute("d", d);
-    len = drawn.getTotalLength(); drawn.style.strokeDasharray = len;
-    at = [0, ...ys.map(y => { let a = 0, b = len;
-      while(b - a > .5){ const m = (a+b)/2; drawn.getPointAtLength(m).y < y ? a = m : b = m; } return a; })];
-    at[at.length-1] = len; at.push(len);
-  }
-  new ResizeObserver(layout).observe(list); layout();
+  /* The parts of a section: its own top, then each titled panel in it. */
+  const parts = secs.map((sec,i) => [{name: i ? sec.querySelector("h2").textContent : "Top of page", n:sec},
+    ...(i ? [...sec.querySelectorAll("h3")].map(h => ({name:h.firstChild.textContent.trim(), n:h.closest(".panel") || h, h}))
+          : [...sec.querySelectorAll("[data-part]")].map(n => ({name:n.dataset.part, n, h:n})))]);
+  const down = (i,j) => j ? parts[i][j].n.getBoundingClientRect().top - secs[i].getBoundingClientRect().top : 0;
 
-  let target = 0, cur = 0, tick = 0, active = -2;
-  function measure(){
-    // Which stage is being read, and how far through it: 1 is the first node.
+  let sec = -1, part = -1, rows = [], line, done, dot, y = 0, tick = 0;
+  /* A clicked link stays marked until the page is scrolled away from where it
+     led: a short last part can never reach the reading line by itself. */
+  let pick = null;
+  const unpick = () => { pick = null; };
+  addEventListener("wheel", unpick, {passive:true}); addEventListener("touchmove", unpick, {passive:true});
+
+  function reading(){
+    if(pick){
+      if(pick.rest){ if(Math.abs(scrollY - pick.y) > 3) pick = null; }
+      else { pick.still = Math.abs(scrollY - pick.y) < 1 ? pick.still + 1 : 0; pick.y = scrollY; pick.rest = pick.still > 20; }
+    }
+    if(pick) return [pick.i, pick.j];
     // The reading line sits a third of the way down, and slides to the bottom
     // over the last screen so the final stage can be reached.
     const left = root.scrollHeight - innerHeight - scrollY;
-    const line = innerHeight*Math.max(.35, 1 - Math.max(0,left)/innerHeight);
-    const box = STAGES.map(q => document.querySelector(q).getBoundingClientRect());
-    const tops = [Math.min(box[0].top - 1, -scrollY), ...box.map(b => b.top), box[box.length-1].bottom];
-    let i = 0; while(i < STAGES.length && tops[i+1] <= line) i++;
-    target = i + Math.max(0, Math.min(1, (line - tops[i]) / Math.max(1, tops[i+1] - tops[i])));
+    const at = innerHeight*Math.max(.35, 1 - Math.max(0,left)/innerHeight);
+    let i = 0; while(i < secs.length-1 && secs[i+1].getBoundingClientRect().top <= at) i++;
+    // Within a section a part is due a little later than its own top, so a
+    // section opens on its title; the delay shrinks to nothing at its end.
+    const r = secs[i].getBoundingClientRect(), lag = innerHeight*.35 - 52;
+    let j = 0;
+    parts[i].forEach((p,k) => { if(k && p.n.offsetParent){ const d = down(i,k); if(at - r.top >= d + lag*(1 - d/r.height)) j = k; } });
+    return [i, j];
   }
-  function write(){
-    $("#side-ws").textContent = WS || "…";
-    stageNow().forEach(([text, has, warn], i) => {
-      if(notes[i].textContent !== text){ notes[i].textContent = text; notes[i].title = text; }
-      links[i].classList.toggle("has", !!has); links[i].classList.toggle("warn", !!warn);
-      nodes[i].classList.toggle("has", !!has);
-    });
+  function fill(i){
+    here.textContent = ""; line = el("i"); done = el("i","done"); dot = el("i","at"); here.append(line, done, dot);
+    rows = parts[i].map((p,j) => { const a = el("a","",p.name); a.href = STAGES[i];
+      a.addEventListener("click", ev => { if(ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); go(i, j); });
+      here.appendChild(a); return a; });
   }
+  function mark(all, k){ all.forEach((a,n) => n === k ? a.setAttribute("aria-current","location") : a.removeAttribute("aria-current")); }
   function frame(){
-    if(at){
-      measure();
-      cur = reduce.matches ? target : cur + (target - cur)*0.09;
-      const k = Math.min(at.length-2, Math.floor(cur)), pos = at[k] + (at[k+1]-at[k])*(cur-k);
-      drawn.style.strokeDashoffset = String(len - pos);
-      const pt = drawn.getPointAtLength(pos);
-      rider.setAttribute("cx", pt.x); rider.setAttribute("cy", pt.y);
-      nodes.forEach((n,i) => n.classList.toggle("lit", i + 1 <= cur + .02));
-      const now = Math.min(STAGES.length, Math.floor(target)) - 1;
-      if(now !== active){ active = now; links.forEach((a,i) => i === now ? a.setAttribute("aria-current","step") : a.removeAttribute("aria-current"));
+    if(panel.offsetParent !== null || panel.offsetWidth){
+      const [i,j] = reading(), fresh = i !== sec;
+      if(fresh){
+        const held = here.contains(document.activeElement);
+        sec = i; part = -1; fill(i); mark(links, i);
+        if(held) links[i].focus({preventScroll:true});
         // keep the current stage in sight when the list itself has to scroll
-        const box = list.parentElement, a = links[Math.max(0,now)];
-        if(a.offsetTop < box.scrollTop || a.offsetTop + a.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = a.offsetTop - box.clientHeight/2; }
-      if(tick++ % 12 === 0) write();
+        const a = links[i].getBoundingClientRect(), b = box.getBoundingClientRect();
+        if(a.top < b.top || a.bottom > b.bottom) box.scrollTop += a.top - b.top - b.height/2;
+      }
+      if(j !== part){ part = j; mark(rows, j); }
+      const goal = rows[part].offsetTop, last = rows[rows.length-1].offsetTop;
+      y = fresh || reduce.matches || Math.abs(goal - y) < .3 ? goal : y + (goal - y)*.14;
+      line.style.height = last + "px"; done.style.height = y + "px"; dot.style.transform = `translateY(${y}px)`;
+      const span = root.scrollHeight - innerHeight, text = (span > 0 ? Math.round(100*Math.min(1, Math.max(0, scrollY/span))) : 100) + "%";
+      if(pct.textContent !== text) pct.textContent = text;
+      if(tick++ % 12 === 0) stageNow().forEach(([now], n) => { const t = (n ? "Stage 0"+n+": " : "") + now; if(links[n].title !== t) links[n].title = t; });
     }
     requestAnimationFrame(frame);
   }
@@ -1917,27 +1930,30 @@ function stageNow(){
   const shown = () => wide.matches ? !root.classList.contains("side-off") : root.classList.contains("side-open");
   const sync = () => btn.setAttribute("aria-expanded", String(shown()));
   function drawer(open, focus){ root.classList.toggle("side-open", open); sync();
-    if(focus) open ? links[Math.max(0,active)].focus({preventScroll:true}) : btn.focus({preventScroll:true}); }
-  btn.addEventListener("click", () => {
+    if(focus) open ? links[Math.max(0,sec)].focus({preventScroll:true}) : btn.focus({preventScroll:true}); }
+  function toggle(){
     if(!wide.matches) return drawer(!root.classList.contains("side-open"), true);
     const off = root.classList.toggle("side-off"); sync();
+    (off ? btn : $("#side-hide")).focus({preventScroll:true});
     try { localStorage.setItem("calm-side", off ? "off" : "on"); } catch(e){}
-  });
+  }
+  btn.addEventListener("click", toggle); $("#side-hide").addEventListener("click", toggle);
   $("#side-shade").addEventListener("click", () => drawer(false, true));
   document.addEventListener("keydown", ev => { if(ev.key === "Escape" && root.classList.contains("side-open")) drawer(false, true); });
   document.addEventListener("focusin", ev => { if(root.classList.contains("side-open") && !panel.contains(ev.target) && ev.target !== btn) drawer(false); });
   wide.addEventListener("change", () => { root.classList.remove("side-open"); sync(); });
-  function go(q){
-    drawer(false); if(q === "#home") playHome();
-    const st = document.querySelector(q), h = st.querySelector("h1,h2"); h.tabIndex = -1; h.focus({preventScroll:true});
+  function go(i, j = 0){
+    drawer(false); if(!i && !j) playHome();
+    const p = parts[i][j], h = p.h || secs[i].querySelector("h1,h2"); h.tabIndex = -1; h.focus({preventScroll:true});
     // offsetTop, not the drawn position: a stage still fading in is drawn 16 px low
-    scrollTo({top: Math.max(0, st.offsetTop - 52), behavior: reduce.matches ? "auto" : "smooth"});
+    pick = {i, j, y:scrollY, still:0, rest:false};
+    scrollTo({top: Math.max(0, secs[i].offsetTop + (j ? down(i,j) - 16 : 0) - 52), behavior: reduce.matches ? "auto" : "smooth"});
   }
   [...links, ...document.querySelectorAll(".can a")].forEach(a => a.addEventListener("click", ev => {
     if(ev.metaKey || ev.ctrlKey || ev.shiftKey) return;
-    ev.preventDefault(); go(a.getAttribute("href"));
+    ev.preventDefault(); go(STAGES.indexOf(a.getAttribute("href")));
   }));
-  $("#b-start").addEventListener("click", () => go("#st-material"));
+  $("#b-start").addEventListener("click", () => go(1));
   sync();
 })();
 
@@ -2060,20 +2076,22 @@ const [playHome, paintHome] = (function home(){
 })();
 
 /* ---------------------------------------------------------------- theme */
-function applyTheme(t){
-  const dark = t === "dark";
-  document.documentElement.classList.toggle("dark", dark);
-  try { localStorage.setItem("calm-theme", t); } catch(e){}
-  const b = $("#theme-btn");
-  b.textContent = dark ? "Light" : "Dark";
-  b.setAttribute("aria-label", dark ? "Switch to the light theme"
-                                    : "Switch to the dark theme");
+const osDark = matchMedia("(prefers-color-scheme: dark)"), THEMES = ["light","dark","system"];
+let theme = "light"; try { theme = localStorage.getItem("calm-theme") || theme; } catch(e){}
+if(!THEMES.includes(theme)) theme = "light";
+function applyTheme(){
+  document.documentElement.classList.toggle("dark", theme === "dark" || (theme === "system" && osDark.matches));
+  $("#theme-btn").textContent = "Theme: " + theme;
   /* the canvas holds pixels, not styles: it has to be repainted by hand */
   drawView($("#view")); paintHome();
 }
-$("#theme-btn").addEventListener("click", () =>
-  applyTheme(document.documentElement.classList.contains("dark") ? "light" : "dark"));
-applyTheme(document.documentElement.classList.contains("dark") ? "dark" : "light");
+$("#theme-btn").addEventListener("click", () => {
+  theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
+  try { localStorage.setItem("calm-theme", theme); } catch(e){}
+  applyTheme();
+});
+osDark.addEventListener("change", applyTheme);
+applyTheme();
 
 loadStatus().then(refreshWorkspace).then(restore)
   .catch(e => { $("#e-mat").textContent = "Could not load the console: " + e.message; });

@@ -92,8 +92,9 @@ model file and no GPU.
    separation of about 0.156 eV/Å² (2.50 J/m²).
 
 The bar at the bottom of the page shows the output and elapsed time of each
-step. The page opens in a light theme; the button in the header switches to
-dark, and the choice is remembered in that browser.
+step. The page opens in a light theme. The *Theme* button at the foot
+of the left panel steps through light, dark and system, and the choice is
+remembered in that browser.
 
 ## The nine stages
 
@@ -103,11 +104,13 @@ something earlier clears everything that depended on it.
 The page opens on *Home*: what CALM is in one line, and six things it can do,
 each linking to its stage.
 
-The panel on the left lists Home and the nine stages with what each one holds now, such
-as the two crystals, the number of candidates or the work of separation. A
-filled dot marks a stage that has a result, and the ring shows where you are
-on the page. Click a stage to go to it. The *Stages* button at the top hides
-the panel; in a narrow window it opens the panel over the page instead.
+The panel on the left lists Home and the nine stages in three groups. Click one
+to go to it, or rest the pointer on it to see what it holds now, such as the two
+crystals, the number of candidates or the work of separation. Under *On this
+page* are the parts of the stage you are reading, with a dot that follows you
+down them, and how far down the whole page you are. *Hide panel* gives the page
+the full width and *Show panel* brings it back; in a narrow window the panel
+opens over the page instead.
 
 | Stage | What you do | What you get |
 |---|---|---|
@@ -488,8 +491,8 @@ memory.
 
 ### Themes
 
-The page opens light and does not follow the operating system's setting. The
-choice is kept in `localStorage` and applied before first paint, so a reload
+The page opens light, and follows the operating system's setting only when the
+theme is set to *system*. The choice is kept in `localStorage` and applied before first paint, so a reload
 into dark never flashes white.
 
 Every colour the page paints with is a CSS custom property, declared twice:
