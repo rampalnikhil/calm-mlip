@@ -8,7 +8,7 @@
 <style>
 /* ---------------------------------------------------------------- ground */
 html,body{background:var(--ink);color:var(--text);margin:0;padding:0}
-html{scroll-padding-bottom:60px}
+html{scroll-padding:64px 0 calc(var(--tray) + 26px)}   /* keep focus clear of the two fixed bars */
 *,*::before,*::after{box-sizing:border-box}
 :root{
   /* LIGHT is the default. Every colour the page paints with lives here —
@@ -20,11 +20,11 @@ html{scroll-padding-bottom:60px}
   --text:#10151f; --muted:#4c5668; --faint:#5d6779;
   --accent:#09655d; --accent-dim:#8fc3bd; --on-accent:#ffffff;
   --accent-rgb:9,101,93; --ink-rgb:246,247,249;
-  --accent-glow:rgba(9,101,93,.28);
+  --tray:34px; --field:#7f8a9c;   /* job log height, field border */
   --glass:rgba(246,247,249,.82);
   --seq-lo:#0a5a53; --seq-hi:#b9dcd8; --heat-lo:#eef6f5; --heat-hi:#8fc3bd;
-  --sel:#e2f1ef; --node-lit:#d7ece9;
-  --warn:#985b0b; --bad:#b3342a; --good:#1d7a4c;
+  --sel:#e2f1ef;
+  --bad:#b3342a; --good:#1d7a4c;
   --tag-good-bd:#a7d9bd; --tag-bad-bd:#e8b4ae;
   /* structure viewer */
   --view-1:#ffffff; --view-2:#eef1f6;
@@ -48,11 +48,11 @@ html.dark{
   --text:#e6e9f0; --muted:#8a94a8; --faint:#828ea5;
   --accent:#4fd1c5; --accent-dim:#1f5a55; --on-accent:#04201e;
   --accent-rgb:79,209,197; --ink-rgb:5,7,12;
-  --accent-glow:rgba(79,209,197,.55);
+  --field:#66738f;
   --glass:rgba(5,7,12,.82);
   --seq-lo:#6fe6da; --seq-hi:#1f4a47; --heat-lo:#182a30; --heat-hi:#24665f;
-  --sel:#0b2320; --node-lit:#07211f;
-  --warn:#e0a458; --bad:#e0645a; --good:#5ec98a;
+  --sel:#0b2320;
+  --bad:#e0645a; --good:#5ec98a;
   --tag-good-bd:#1d4a33; --tag-bad-bd:#4a2320;
   --view-1:#0c1220; --view-2:#05070c;
   --wire:rgba(120,136,160,.42); --view-label:#828ea5;
@@ -126,9 +126,9 @@ h1 .serif{font-family:"Instrument Serif",Georgia,"Times New Roman",serif;font-st
    read, with a dot that moves down a line as the page scrolls. Wide screens
    dock it (html.side-off hides it); narrow ones open it as a drawer
    (html.side-open). */
-.shell{max-width:1180px;margin:0 auto;padding:0 28px 140px}
+.shell{max-width:1180px;margin:0 auto;padding:0 28px calc(var(--tray) + 106px)}
 main{min-width:0}
-.sidepanel{position:fixed;top:52px;bottom:34px;left:0;width:264px;z-index:50;
+.sidepanel{position:fixed;top:52px;bottom:var(--tray);left:0;width:264px;z-index:50;
   display:flex;flex-direction:column;background:var(--ink);border-right:1px solid var(--line)}
 .side-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:10px 12px 16px}
 .sidepanel button{background:transparent;font-family:var(--sans);font-size:14px;font-weight:400;letter-spacing:-0.01em;
@@ -156,19 +156,19 @@ main{min-width:0}
 .sidepanel .side-theme{border:1px solid var(--line-2);border-radius:999px;padding:7px 14px;background:var(--panel);color:var(--text)}
 .side-theme:hover{border-color:var(--accent);filter:none}
 .side-shade{display:none}
-.stage{scroll-margin-top:52px}
+.stage{scroll-margin-top:-12px}
 .stage h2:focus,.stage h3:focus,.home [data-part]:focus{outline:none}
 @media (min-width:1080px){
   html:not(.side-off) .home,html:not(.side-off) .shell{margin-left:max(264px,calc((100vw + 264px - 1180px)/2))}
   .side-off .sidepanel{display:none}
   html:not(.side-off) .sidebtn{display:none}
 }
-@media (max-width:1079px){
+@media not all and (min-width:1080px){   /* zoom gives widths such as 1079.3 */
   .sidepanel{width:min(300px,86vw);visibility:hidden;transform:translateX(-100%);
     transition:transform .35s cubic-bezier(0.65,0,0.35,1),visibility 0s .35s}
   .side-open .sidepanel{visibility:visible;transform:none;transition:transform .35s cubic-bezier(0.65,0,0.35,1)}
   .side-open .sidebtn{visibility:hidden}
-  .side-open .side-shade{display:block;position:fixed;inset:52px 0 34px;z-index:49;background:var(--ink);opacity:.72}
+  .side-open .side-shade{display:block;position:fixed;inset:52px 0 var(--tray);z-index:49;background:var(--ink);opacity:.72}
 }
 
 /* --------------------------------------------------------------- stages */
@@ -190,10 +190,11 @@ main{min-width:0}
 .field.wide{grid-column:1/-1}
 label{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;
   color:var(--faint)}
-input,select,textarea{background:var(--ink-2);border:1px solid var(--line-2);color:var(--text);
+input,select,textarea{background:var(--ink-2);border:1px solid var(--field);color:var(--text);
   border-radius:8px;padding:9px 11px;font-size:14px;font-family:var(--sans);width:100%;
   min-width:0;transition:border-color .2s var(--ease)}
-input:focus,select:focus,textarea:focus{border-color:var(--accent);outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);outline:2px solid transparent}
+::placeholder{color:var(--faint);opacity:1}
 textarea{font-family:var(--mono);font-size:12px;min-height:130px;resize:vertical}
 input[type=checkbox]{width:auto;accent-color:var(--accent)}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
@@ -252,16 +253,16 @@ tbody tr:last-child td{border-bottom:none}
 .cell span{display:block;font-family:var(--mono);font-size:9px;letter-spacing:.14em;
   text-transform:uppercase;color:var(--faint);margin-bottom:6px}
 .cell b{font-size:19px;font-weight:600;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;
-  word-break:break-all}
+  overflow-wrap:anywhere}
 .cell b.big{font-size:25px;color:var(--accent);word-break:normal;white-space:nowrap}
 .more{margin-top:16px}
-.more summary{cursor:pointer;color:var(--muted);font-size:13px;width:fit-content}
+.more summary{cursor:pointer;padding:3px 0;color:var(--muted);font-size:13px;width:fit-content}
 .more summary:hover{color:var(--accent)}
 .more .grid{margin-top:12px}
 .ok a{color:var(--accent);margin-right:12px;overflow-wrap:anywhere}
 input[type=file]{padding:6px 8px;font-size:12px}
 .sub3{margin:18px 0 0!important}
-.hint{font-size:12px;color:var(--faint);margin-top:10px}
+.hint{font-size:12px;color:var(--faint);margin-top:10px;overflow-wrap:anywhere}
 .err{color:var(--bad);font-family:var(--mono);font-size:12px;margin-top:12px;
   white-space:pre-wrap;word-break:break-word}
 
@@ -302,7 +303,7 @@ canvas#view:active{cursor:grabbing}
 .heat button.sel{border-color:var(--text)}
 .heat button:disabled{background:var(--panel-2);opacity:1;color:var(--muted)}
 details.data{margin-top:10px;font-size:12px;color:var(--muted)}
-details.data summary{cursor:pointer}
+details.data summary{cursor:pointer;padding:4px 0}
 details.data .tablewrap{max-height:260px;overflow:auto}
 tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ok{color:var(--good);font-family:var(--mono);font-size:12px;margin-top:12px;word-break:break-all}
@@ -321,6 +322,8 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
   font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;
   color:var(--muted);flex:none}
 .tray-bar b{color:var(--text);font-weight:500}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.tray:not(.open) pre{visibility:hidden}
 .tray pre{margin:0;padding:14px 18px;overflow:auto;font-family:var(--mono);font-size:11px;
   line-height:1.6;color:var(--muted);white-space:pre-wrap;word-break:break-word;flex:1}
 .spin{display:inline-block;width:9px;height:9px;border-radius:999px;
@@ -331,22 +334,33 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
 .js .rv{opacity:0;transform:translateY(16px)}
 .rv.in{opacity:1;transform:none;transition:opacity .7s var(--ease),transform .7s var(--ease)}
 
-@media (max-width:760px){
+#s-ws{display:inline-block;max-width:18ch;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+@media (max-width:1000px){.hstat span:nth-child(3),.hstat span:nth-child(4){display:none}}
+@media (max-width:780px){
   .hstat span:nth-child(n+3){display:none}
   .themebtn{padding:5px 10px;letter-spacing:.1em}
   .brand{font-size:11px}
 }
-@media (max-width:470px){
+@media (max-width:580px){
   /* a clipped readout looks like a bug; drop them all rather than cut one */
   .hstat span{display:none}
 }
 @media (max-width:860px){
-  .shell{padding:0 18px 140px}
+  .shell{padding:0 18px calc(var(--tray) + 106px)}
   .home{padding:60px 18px 44px}
   .home-pic{height:clamp(176px,34vw,270px)}
 }
 
+@media (forced-colors:active){
+  input:focus,select:focus,textarea:focus{outline-color:Highlight}
+  button{border:1px solid ButtonText}
+  tbody tr.sel{outline:2px solid Highlight;outline-offset:-2px}
+  .side-g a[aria-current],.side-here a[aria-current]{text-decoration:underline}
+  .side-here i{forced-color-adjust:none;background:CanvasText}
+  .side-here i.at,.side-here i.done,.dot{forced-color-adjust:none;background:Highlight}
+}
 @media (prefers-reduced-motion:reduce){
+  .spin{animation:none!important;border-top-color:var(--accent)}
   *{animation-duration:.01ms!important;transition-duration:.01ms!important}
   html{scroll-behavior:auto}
   .js .rv{opacity:1;transform:none}
@@ -362,11 +376,11 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
   try { var t = localStorage.getItem("calm-theme");
         if (t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches)) c += " dark";
         if (localStorage.getItem("calm-side") === "off") c += " side-off"; } catch(e){}
-  /* The full-window opening: not under reduced motion, and not when a reload
-     puts the reader back part-way down the page. The timer clears it if the
+  /* The full-window opening: not under reduced motion, not on a link to a stage,
+     and not when a reload puts the reader back part-way down the page. The timer clears it if the
      rest of the script never runs. */
   var y = 0; try { y = +sessionStorage.getItem("calm-y") || 0; } catch(e){}
-  if (y < 200 && !matchMedia("(prefers-reduced-motion: reduce)").matches) { c += " intro";
+  if (y < 200 && location.hash.length < 2 && !matchMedia("(prefers-reduced-motion: reduce)").matches) { c += " intro";
     window.introGuard = setTimeout(function(){ document.documentElement.classList.remove("intro"); }, 9000); }
   document.documentElement.className += c;
 })();
@@ -433,6 +447,7 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
     <li><a href="#st-gpu"><b>Run on a GPU</b>Sends the whole chain to a GPU node and saves what comes back.</a></li>
   </ul>
   <button id="b-start" type="button">Start with two crystals</button>
+  <div class="err" id="e-home"></div>
   <div class="readouts" data-part="This installation">
     <div>Worker families<b id="r-families">—</b></div>
     <div>Worker recipes<b id="r-recipes">—</b></div>
@@ -488,7 +503,7 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
       </div>
     </section>
 
-    <!-- 5 ------------------------------------------------------------ -->
+    <!-- 2 ------------------------------------------------------------ -->
     <section class="stage rv" id="st-potential">
       <div class="stage-n">Stage 02 — Potential</div>
       <h2>Attach a calculator</h2>
@@ -537,7 +552,7 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
       </div>
     </section>
 
-    <!-- 2 ------------------------------------------------------------ -->
+    <!-- 3 ------------------------------------------------------------ -->
     <section class="stage rv" id="st-surfaces">
       <div class="stage-n">Stage 03 — Surfaces</div>
       <h2>Cut the terminations</h2>
@@ -573,7 +588,7 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
       </div>
     </section>
 
-    <!-- 3 ------------------------------------------------------------ -->
+    <!-- 4 ------------------------------------------------------------ -->
     <section class="stage rv" id="st-search">
       <div class="stage-n">Stage 04 — Search</div>
       <h2>Coincident cells</h2>
@@ -596,7 +611,7 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
       </div>
     </section>
 
-    <!-- 4 ------------------------------------------------------------ -->
+    <!-- 5 ------------------------------------------------------------ -->
     <section class="stage rv" id="st-build">
       <div class="stage-n">Stage 05 — Build</div>
       <h2>Make the contact</h2>
@@ -623,8 +638,8 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
         <div class="note" id="n-near" style="display:none"></div>
       </div>
       <div class="panel" id="p-view" style="display:none">
-        <h3>Structure <span id="view-hint" style="text-transform:none;letter-spacing:0;color:var(--faint)">— drag to rotate, scroll to zoom</span></h3>
-        <canvas id="view"></canvas>
+        <h3>Structure <span id="view-hint" style="text-transform:none;letter-spacing:0;color:var(--faint)">— drag or arrow keys to rotate, scroll or + and − to zoom</span></h3>
+        <canvas id="view" role="img" tabindex="0" aria-label="Interface structure"></canvas>
         <div class="row"><button id="b-face" class="ghost small">Reset view</button></div>
       </div>
     </section>
@@ -682,7 +697,7 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
       </div>
     </section>
 
-    <!-- 6 ------------------------------------------------------------ -->
+    <!-- 7 ------------------------------------------------------------ -->
     <section class="stage rv" id="st-energy">
       <div class="stage-n">Stage 07 — Energy</div>
       <h2>The number</h2>
@@ -808,6 +823,7 @@ tbody tr:focus-visible,button:focus-visible,summary:focus-visible{outline:2px so
   </main>
 </div>
 
+<div class="sr" id="say" role="status"></div>
 <div class="tray" id="tray">
   <div class="tray-bar" id="tray-bar">
     <span id="tray-icon" class="dot"></span>
@@ -835,8 +851,13 @@ const fmt = (v,d=6) => (v===null||v===undefined||Number.isNaN(v)) ? "—"
 /* ======================================================================
    api — every action is a job; we poll it and stream its log to the tray
    ====================================================================== */
-async function getJSON(u){ const r = await fetch(u); const j = await r.json();
-  if(!r.ok) throw new Error(j.error || "The server answered "+r.status); return j; }
+async function getJSON(u){
+  const r = await fetch(u), j = await r.json().catch(() => null);
+  if(r.ok && j) return j;
+  const e = new Error(j && j.error || "The server answered "+r.status+(r.ok ? " with something unreadable" : "")); e.status = r.status; throw e; }
+/* A slow page of another workspace must not be drawn on this one. */
+const moved = to => new Error(`Another tab moved the console to workspace "${to}". This tab still shows "${WS}". Reload this page to follow it.`);
+const say = t => { $("#say").textContent = t; };   // read out by a screen reader
 
 function trayShow(name, running){
   $("#tray-name").textContent = name;
@@ -847,7 +868,8 @@ function trayShow(name, running){
    what the page shows now. */
 let EPOCH = 0;
 async function run(action, body, label){
-  const epoch = EPOCH;
+  const epoch = EPOCH, tell = t => { if(action !== "structure") say((label||action)+" "+t); };
+  tell("started");
   trayShow(label||action, true);
   $("#tray-log").textContent = "starting " + action + "…";
   let started;
@@ -858,32 +880,44 @@ async function run(action, body, label){
     });
     started = await r.json();
   } catch(e){
+    say("");
     trayShow((label||action)+" not sent", false); $("#tray-icon").className = "dot bad";
     throw new Error("The console is not answering. Check the tunnel, or open the link from its latest start.");
   }
   if(started.error){ trayShow((label||action)+" refused", false); $("#tray-icon").className = "dot bad"; throw new Error(started.error); }
   const jid = started.job;
+  let missed = 0;
   for(;;){
-    await new Promise(z=>setTimeout(z,280));
-    const j = await getJSON("/api/job/"+jid);
+    await new Promise(z=>setTimeout(z, Math.min(5000, 280*2**missed)));
+    let j;
+    try { j = await getJSON("/api/job/"+jid); missed = 0; }
+    catch(e){   // a dropped connection is retried for about half a minute
+      const gone = e.status === 401 || e.status === 404;
+      if(!gone && ++missed < 9) continue;
+      trayShow((label||action)+" lost touch", false); $("#tray-icon").className = "dot bad";
+      throw new Error(e.status === 404 ? "The console was restarted, so this job is gone. Reload the page."
+        : e.status === 401 ? e.message : "Lost touch with the console. The job may still finish; if it does, its result is in stage 09 after you reload.");
+    }
     const t = (j.elapsed||0).toFixed(1)+"s";
     $("#tray-time").textContent = t;
     if(j.log) $("#tray-log").textContent = j.log;
     if(j.status === "done"){
-      trayShow((label||action)+" ✓ "+t, false);
+      trayShow((label||action)+" ✓ "+t, false); tell("finished");
       if(!j.log) $("#tray-log").textContent = "(no output) finished in "+t;
       if(epoch !== EPOCH) throw new Error("The inputs changed while this ran, so its result is not shown here. Anything it saved is in stage 09.");
       return j.result;
     }
     if(j.status === "failed"){
-      trayShow((label||action)+" failed", false);
+      trayShow((label||action)+" failed", false); tell("failed");
       $("#tray-icon").className = "dot bad";
       $("#tray-log").textContent = (j.log||"") + "\n" + (j.error||"");
       throw new Error(j.error || "job failed");
     }
   }
 }
-function busy(btn, on){ btn.disabled = on; btn.dataset.t = btn.dataset.t||btn.textContent;
+/* A button is off while its job runs, or while the page says it cannot be used. */
+function able(btn, yes){ btn.dataset.off = yes ? "" : "1"; btn.disabled = !yes || btn.dataset.busy === "1"; }
+function busy(btn, on){ btn.dataset.busy = on ? "1" : ""; btn.disabled = on || btn.dataset.off === "1"; btn.dataset.t = btn.dataset.t||btn.textContent;
   btn.textContent = on ? "Working…" : btn.dataset.t; }
 async function guard(btn, errSel, fn){
   $(errSel).textContent = "";
@@ -924,7 +958,7 @@ async function loadStatus(){
   e.checkpoints.forEach(c => ck.appendChild(new Option(c.name, c.path)));
   const kn = $("#u-known"); kn.innerHTML = "";
   e.checkpoints.forEach(c => { const o = new Option(c.name); o.value = c.path; kn.appendChild(o); });
-  $("#b-mp").disabled = !e.materials_project;
+  able($("#b-mp"), e.materials_project); $("#e-home").textContent = "";
   $("#h-mp").textContent = e.materials_project ? "Sends the formula or id you type to materialsproject.org, using your key."
     : "Needs your Materials Project key. Set MP_API_KEY on the cluster, then start the console again.";
   const cv = $("#e-formula"); cv.innerHTML = "";
@@ -956,11 +990,11 @@ function table(heads, rows, opt={}){
     r.forEach(v => { const td = el("td"); v instanceof Node ? td.appendChild(v) : td.textContent = v ?? "—"; tr.appendChild(td); });
     if(opt.pick){
       tr.tabIndex = 0;
-      const go = () => { [...tb.children].forEach(x => { x.classList.remove("sel"); x.removeAttribute("aria-selected"); });
-        tr.classList.add("sel"); tr.setAttribute("aria-selected","true"); opt.pick(i); };
+      const go = () => { [...tb.children].forEach(x => { x.classList.remove("sel"); x.removeAttribute("aria-current"); });
+        tr.classList.add("sel"); tr.setAttribute("aria-current","true"); opt.pick(i); };
       tr.addEventListener("click", go);
       tr.addEventListener("keydown", ev => { if(ev.key==="Enter"||ev.key===" "){ ev.preventDefault(); go(); } });
-      if(i === opt.sel){ tr.classList.add("sel"); tr.setAttribute("aria-selected","true"); }
+      if(i === opt.sel){ tr.classList.add("sel"); tr.setAttribute("aria-current","true"); }
     } else tr.style.cursor = "default";
     tb.appendChild(tr);
   });
@@ -973,6 +1007,7 @@ function num(i){ const e = $(i), t = e.value.trim(), x = +t;
   if(t === "" || !Number.isFinite(x)) bad("give a number first");
   if(e.min !== "" && x < +e.min) bad("must be at least "+e.min);
   if(e.max !== "" && x > +e.max) bad("must be at most "+e.max);
+  if(!e.step && !Number.isInteger(x)) bad("must be a whole number");
   return x; }
 const opt = i => $(i).value.trim() === "" ? null : num(i);
 function wrote(sel, r, note){
@@ -1034,7 +1069,7 @@ function drawMaterials(){
 function setMaterial(side, m){ S["mat"+side] = m; invalidate("surf"); drawMaterials(); remember(); }
 ["A","B"].forEach(side => $("#b-mat-"+side.toLowerCase()).addEventListener("click", e =>
   guard(e.target, "#e-mat", async () => {
-    setMaterial(side, await run("material", matBody(), "load side "+side)); clean("#r-opt");
+    setMaterial(side, await run("material", matBody(), "load side "+side)); clean("#r-opt"); await refreshWorkspace();
   })));
 
 /* Three families take a head. Orb means its architecture by it, SevenNet-Omni its training set. */
@@ -1106,6 +1141,7 @@ $("#b-opt").addEventListener("click", e => guard(e.target, "#e-opt", async () =>
   const out = [];
   for(const side of ["A","B"]){
     const r = await run("optimize", {...body, material_id:S["mat"+side].id}, "optimise side "+side);
+    if(!r.converged) await refreshWorkspace();
     if(!r.converged) throw new Error(`Side ${side} stopped after ${r.n_steps} steps without converging. Raise the step limit or fmax; the earlier crystal is still in use.`);
     setMaterial(side, r.material); out.push([side, r]);
   }
@@ -1134,7 +1170,7 @@ $("#b-surf").addEventListener("click", e => guard(e.target, "#e-surf", async () 
   const b = await run("surfaces", {material_id:S.matB.id, miller:$("#s-miller-b").value, ...common}, "surfaces B");
   const keep = S.sweep; invalidate("surf"); S.surfA = a; S.surfB = b;
   if(keep){ S.sweep = keep; drawSweep(); }
-  drawSurface("A"); drawSurface("B"); remember();
+  drawSurface("A"); drawSurface("B"); remember(); await refreshWorkspace();
 }));
 $("#b-thick").addEventListener("click", e => guard(e.target, "#e-surf", async () => {
   if(!S.matA || !S.matB) throw new Error("Load both sides first (stage 01)");
@@ -1157,7 +1193,7 @@ $("#b-sweep").addEventListener("click", e => guard(e.target, "#e-sweep", async (
   if(!S.matA || !S.matB) throw new Error("Load both sides first (stage 01)");
   S.sweep = await run("sweep", {material_a:S.matA.id, material_b:S.matB.id,
     millers_a:$("#w-a").value, millers_b:$("#w-b").value, layers:num("#s-layers"), thickness:opt("#s-thick"), ...searchBody()}, "orientation sweep");
-  drawSweep(); remember();
+  drawSweep(); remember(); await refreshWorkspace();
 }));
 function drawSweep(){
   const m = S.sweep.meta, host = $("#c-sweep"); host.innerHTML = "";
@@ -1185,7 +1221,7 @@ function drawSweep(){
         c.addEventListener("click", () => guardQuiet("#e-sweep", async () => {
           const got = await run("sweep_pick", {sweep_id:S.sweep.id, miller_a:hkl(a), miller_b:hkl(b)}, "use pair");
           const keep = S.sweep; invalidate("surf"); S.sweep = keep; drawSweep();
-          S.search = got; S.cand = 0; drawSearch(); remember();
+          S.search = got; S.cand = 0; drawSearch(); remember(); await refreshWorkspace();
           $("#s-miller-a").value = hkl(a); $("#s-miller-b").value = hkl(b);
           $("#st-search").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
         }));
@@ -1215,7 +1251,7 @@ function drawSearch(){
 $("#b-search").addEventListener("click", e => guard(e.target, "#e-search", async () => {
   if(!S.surfA || !S.surfB) throw new Error("Generate surfaces first (stage 03), or choose a pair from the sweep");
   const got = await run("search", {surfaces_a:S.surfA.id, surfaces_b:S.surfB.id, index_a:S.idxA, index_b:S.idxB, ...searchBody()}, "interface search");
-  invalidate("search"); S.search = got; drawSearch(); remember();
+  invalidate("search"); S.search = got; drawSearch(); remember(); await refreshWorkspace();
 }));
 
 /* ======================================================================
@@ -1231,10 +1267,12 @@ function nearNote(){
     $(i).textContent = bad ? `Atoms too close: ${nearText(c)}. An energy from this structure may describe the wrong chemistry. Try a wider gap or another termination.` : ""; });
 }
 async function setInterface(iface){
+  EPOCH++;   // a job still running on the interface before this one must not be drawn on it
   S.iface = iface; const m = iface.meta;
   cells("#r-build", [["Current", m.label], ["Formula", m.formula], ["Atoms", m.n_atoms], ["Area Å²", fmt(m.area_A2,4)],
     ["Gap as built Å", fmt(m.gap,2)+(m.periodic_gap != null && m.periodic_gap !== m.gap ? " / "+fmt(m.periodic_gap,2) : "")], ["Alpha", fmt(m.alpha,2)], ["Miller", (m.miller_a||[]).join("")+" / "+(m.miller_b||[]).join("")]]);
-  S.struct = await run("structure", {interface_id:iface.id}, "read geometry");
+  try { S.struct = await run("structure", {interface_id:iface.id}, "read geometry"); }
+  catch(e){ if(S.iface === iface){ S.struct = null; nearNote(); $("#p-view").style.display = "none"; } throw e; }
   nearNote(); $("#p-view").style.display = ""; initView(); remember(); await refreshWorkspace();
 }
 $("#b-build").addEventListener("click", e => guard(e.target, "#e-build", async () => {
@@ -1273,12 +1311,15 @@ function palette(){
           sideA:v("--side-a"), sideB:v("--side-b"),
           accent:v("--accent"), accentRGB:v("--accent-rgb"), inkRGB:v("--ink-rgb")};
 }
+/* The window moved to a screen of another density: the canvases need new pixels. */
+function onDensity(fn){ matchMedia(`(resolution:${devicePixelRatio}dppx)`).addEventListener("change", () => { fn(); onDensity(fn); }, {once:true}); }
 function initView(){
   const cv = $("#view");
   if(!S.iface || VIEW.of !== S.iface.id) faceView();
   const draw = () => drawView(cv);
-  const dpr = Math.min(window.devicePixelRatio||1, 2);
-  const resize = () => { cv.width = cv.clientWidth*dpr; cv.height = cv.clientHeight*dpr; draw(); };
+  const resize = () => { const dpr = Math.min(window.devicePixelRatio||1, 2), w = Math.round(cv.clientWidth*dpr), h = Math.round(cv.clientHeight*dpr);
+    if(!w || !h) return; if(cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; } draw(); };
+  cv.setAttribute("aria-label", `Interface structure: ${S.struct.formula}, ${S.struct.n_atoms} atoms. Arrow keys rotate it, plus and minus zoom.`);
   if(!cv.dataset.wired){
     cv.dataset.wired = "1";
     cv.addEventListener("pointerdown", ev => { VIEW.drag=true; VIEW.px=ev.clientX; VIEW.py=ev.clientY;
@@ -1292,7 +1333,10 @@ function initView(){
     cv.addEventListener("wheel", ev => { ev.preventDefault();
       VIEW.zoom = Math.max(0.3, Math.min(4, VIEW.zoom * (ev.deltaY>0?0.92:1.09))); draw(); },
       {passive:false});
-    window.addEventListener("resize", resize);
+    cv.addEventListener("keydown", ev => { if(ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      const k = {ArrowLeft:[-.1,0,1], ArrowRight:[.1,0,1], ArrowUp:[0,-.1,1], ArrowDown:[0,.1,1], "+":[0,0,1.09], "=":[0,0,1.09], "-":[0,0,.92]}[ev.key]; if(!k) return;
+      ev.preventDefault(); VIEW.turn += k[0]; VIEW.tilt = Math.max(-1.57, Math.min(1.57, VIEW.tilt + k[1])); VIEW.zoom = Math.max(.3, Math.min(4, VIEW.zoom*k[2])); draw(); });
+    new ResizeObserver(resize).observe(cv); onDensity(resize);
     $("#b-face").addEventListener("click", () => { faceView(); draw(); });
   }
   resize();
@@ -1366,11 +1410,11 @@ function drawView(cv){
     g.stroke();
   });
   g.globalAlpha = 1;
-  const f = 12*(window.devicePixelRatio||1);
+  const f = 12*W/Math.max(1, cv.clientWidth), top = W < 38*f ? 1.6*f : H-14;   // a narrow view has no room for one line
   g.font = `${f}px ui-monospace,monospace`;
   g.fillStyle = C.label; g.fillText(`${st.formula} \u00b7 ${st.n_atoms} atoms`, 14, H-14);
-  g.fillStyle = C.sideA; g.fillText("\u25cf side A", W-14.5*f, H-14);
-  g.fillStyle = C.sideB; g.fillText("\u25cf side B", W-7.2*f, H-14);
+  g.fillStyle = C.sideA; g.fillText("\u25cf side A", W-14.5*f, top);
+  g.fillStyle = C.sideB; g.fillText("\u25cf side B", W-7.2*f, top);
 }
 
 
@@ -1403,14 +1447,17 @@ function hover(host, svg, W, pts, lines, mark){
     ev.preventDefault(); show((at+s+pts.length)%pts.length); });
 }
 const meV = v => (1000*v).toFixed(2)+" meV/Å²";
+/* Sliding moves both contacts of the cell, and CALM gives the energy over the cell
+   area once. Halve it, so a gain here equals the gain in stage 07. */
+const each = v => meV(v/2);
 
 function drawRegistry(r){
   const host = $("#c-reg"); host.innerHTML = "";
   const good = r.points.filter(p => p.value !== null);
   if(!good.length || !r.best){ host.appendChild(el("p","hint","No registry could be evaluated: "+r.status)); return; }
   const lo = r.best.value, hi = Math.max(...good.map(p => p.value));
-  host.appendChild(el("p","chart-t",`Best registry is ${meV(r.start_value-lo)} below the starting one`));
-  host.appendChild(el("p","chart-s",`Each dot is one sideways shift tried inside the cell, by energy above the best. `+
+  host.appendChild(el("p","chart-t",`Best registry is ${each(r.start_value-lo)} per contact below the starting one`));
+  host.appendChild(el("p","chart-s",`Each dot is one sideways shift tried inside the cell, by energy per contact above the best. `+
     `${good.length} evaluated with ${r.calculator}. This is a random search, so it can miss the true minimum.`));
   const [u,v] = r.cell, W = Math.max(300, Math.min(960, host.clientWidth || 640)), corners = [[0,0],u,[u[0]+v[0],u[1]+v[1]],v];
   const xs = corners.map(c=>c[0]), ys = corners.map(c=>c[1]), x0 = Math.min(...xs), y0 = Math.min(...ys);
@@ -1427,10 +1474,10 @@ function drawRegistry(r){
   const right = b.px < W-80; svg.appendChild(sv("text",{class:"key",x:b.px+(right?16:-16),y:b.py+4,"text-anchor":right?"start":"end"},"best"));
   const ring = sv("circle",{class:"best",r:9,visibility:"hidden"}); svg.appendChild(ring);
   host.appendChild(svg);
-  const ramp = el("div","ramp"); ramp.appendChild(el("span",null,"0")); ramp.appendChild(el("i")); ramp.appendChild(el("span",null,meV(hi-lo)+" above best")); host.appendChild(ramp);
-  host.appendChild(dataTable(["Shift u","Shift v","Above best (meV/Å² of cell area)","Energy per cell area (eV/Å², two contacts)"],
-    good.map(p => [fmt(wrap1(p.x),4), fmt(wrap1(p.y),4), (1000*(p.value-lo)).toFixed(3), fmt(p.value,6)])));
-  hover(host, svg, W, pts, p => [meV(p.value-lo)+" above best", `shift ${wrap1(p.x).toFixed(3)}, ${wrap1(p.y).toFixed(3)}`],
+  const ramp = el("div","ramp"); ramp.appendChild(el("span",null,"0")); ramp.appendChild(el("i")); ramp.appendChild(el("span",null,each(hi-lo)+" above best")); host.appendChild(ramp);
+  host.appendChild(dataTable(["Shift u","Shift v","Above best (meV/Å² per contact)","Energy per cell area (eV/Å², two contacts)"],
+    good.map(p => [fmt(wrap1(p.x),4), fmt(wrap1(p.y),4), (500*(p.value-lo)).toFixed(3), fmt(p.value,6)])));
+  hover(host, svg, W, pts, p => [each(p.value-lo)+" above best", `shift ${wrap1(p.x).toFixed(3)}, ${wrap1(p.y).toFixed(3)}`],
     p => { if(!p){ ring.setAttribute("visibility","hidden"); return; } ring.setAttribute("cx",p.px); ring.setAttribute("cy",p.py); ring.setAttribute("visibility","visible"); });
 }
 function niceTicks(lo, hi, n){ const raw = (hi-lo)/n || 1e-6, m = 10**Math.floor(Math.log10(raw)), s = [1,2,5,10].find(q => q*m >= raw)*m;
@@ -1516,6 +1563,7 @@ $("#b-part-scan").addEventListener("click", e => guard(e.target, "#e-part", asyn
   clean("#r-energy","#c-cmp"); drawPartition(r); if(r.interface) await setInterface(r.interface);
 }));
 function drawRelax(r){
+  $("#r-relax").dataset.ok = r.converged ? "1" : "";
   cells("#r-relax", [["Converged", r.converged ? "yes" : "no"], ["Steps", r.n_steps ?? "—"],
     ["Final energy eV", fmt(r.final_energy_eV,6)], ["Max force eV/Å", fmt(r.max_force_eV_per_A,5)],
     ["Termination", r.termination_reason || r.status || "—"], ["Elapsed", r.elapsed.toFixed(2)+" s"]]);
@@ -1560,7 +1608,8 @@ $("#b-cmp").addEventListener("click", e => guard(e.target, "#e-cmp", async () =>
   if(!S.iface) throw new Error("Build an interface first (stage 05)");
   const ids = [...document.querySelectorAll("#cmp-list input:checked")].map(i => i.value);
   if(ids.length < 2) throw new Error("Choose at least two potentials. Register more in stage 02.");
-  const r = await run("compare", {interface_id:S.iface.id, potential_ids:ids, formula:$("#e-formula").value, n_interfaces:num("#e-nint")}, "compare potentials");
+  const r = await run("compare", {interface_id:S.iface.id, potential_ids:ids, formula:$("#e-formula").value, n_interfaces:num("#e-nint"),
+    reference_vacuum:opt("#e-vac"), surface_fmax:opt("#e-fmax"), surface_steps:opt("#e-steps")}, "compare potentials");
   drawCompare(r.meta); await refreshWorkspace();
 }));
 
@@ -1573,7 +1622,7 @@ const bad = (r,k) => !!(r.contacts && r.contacts[k] && !r.contacts[k].ok);
 const oddRun = r => r.finished_chain && (bad(r,"final") ? "check structure" : bad(r,"start") ? "check start" : "");
 const setupText = s => s ? `terminations ${s.index_a} / ${s.index_b}, ${s.gaps ? "gap scan" : `gap ${fmt(s.gap,1)}${s.periodic_gap ? " / "+fmt(s.periodic_gap,1) : ""} Å`}${+s.shift_a || +s.shift_b ? `, shift ${s.shift_a||0} ${s.shift_b||0}` : ""}${s.thickness ? `, ${s.thickness} Å thick` : ""}, (${s.miller_a}) / (${s.miller_b})` : "";
 const STATE = {SUBMITTING:"submitting", DEPEND:"waiting", PRIORITY:"waiting", SCHED:"waiting", RUN:"running", CLEANUP:"finishing",
-  COMPLETED:"done", FAILED:"failed", CANCELED:"cancelled", TIMEOUT:"out of time", "NOT SUBMITTED":"not submitted"};
+  COMPLETED:"done", FAILED:"failed", CANCELED:"cancelled", TIMEOUT:"out of time", LOST:"lost by the scheduler", "NOT SUBMITTED":"not submitted"};
 const when = r => new Date(1000*r.submitted).toLocaleString([], {month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"});
 function gpuRow(r){
   const steps = r.steps || [], done = steps.filter(x => x.status === "done").length, now = steps.find(x => x.status === "running");
@@ -1598,13 +1647,16 @@ function gpuRow(r){
 }
 async function refreshGpu(){
   clearTimeout(GPU_TIMER);
-  const g = await getJSON("/api/gpu"), s = $("#u-pot"), was = s.value; s.innerHTML = "";
+  const at = WS, g = await getJSON("/api/gpu");
+  if(at !== WS) return;   // this tab has opened another workspace since
+  if(WS && g.workspace !== WS) throw moved(g.workspace);
+  const s = $("#u-pot"), was = s.value; s.innerHTML = "";
   g.presets.forEach(p => s.appendChild(new Option(p.name + (p.gpu_tested === false ? " (checked on CPU only)" : ""), p.key)));
   if(g.builds.length) s.appendChild(new Option("Your own model", "own")); if(was) s.value = was;
   const fam = $("#u-fam"), had = fam.value; fam.innerHTML = ""; g.builds.forEach(b => fam.appendChild(new Option(b.family, b.family))); if(had) fam.value = had;
   gpuOwn();
   $("#u-nodes").textContent = g.problem || `Your ${g.queue} nodes running or waiting, all projects: ${g.nodes} of ${g.cap}. A run that would pass ${g.cap} is refused.`;
-  $("#b-gpu").disabled = !!g.problem || !(g.presets.length || g.builds.length);
+  able($("#b-gpu"), !g.problem && (g.presets.length || g.builds.length));
   const names = x => JSON.stringify(x.map(r => [r.run, r.finished_chain, oddRun(r)])), fresh = names(g.runs) !== names(RUNS);
   RUNS = g.runs; if(fresh) drawItems();
   const host = $("#t-gpu"), was_x = host.firstChild ? host.firstChild.scrollLeft : 0, was_open = !!host.querySelector("details[open]"); host.innerHTML = "";
@@ -1724,7 +1776,7 @@ function itemTable(rows){
     KINDS[i.kind]||i.kind, i.meta.label, headline(i), i.meta.calculator||"—",
     i.storage === "none" ? (() => { const t = tag("numbers only"); t.title = i.note || "CALM has no stored form for this"; return t; })() : tag("yes","good")]),
     {sel:PICKED ? rows.findIndex(i => i.id === PICKED.id) : -1, pick:n => { PICKED = rows[n];
-      document.querySelectorAll("#t-ws .tablewrap").forEach(o => { if(o !== t) o.querySelectorAll("tr.sel").forEach(x => { x.classList.remove("sel"); x.removeAttribute("aria-selected"); }); });
+      document.querySelectorAll("#t-ws .tablewrap").forEach(o => { if(o !== t) o.querySelectorAll("tr.sel").forEach(x => { x.classList.remove("sel"); x.removeAttribute("aria-current"); }); });
       guardQuiet("#e-ws", () => useItem(rows[n])); }});
   return t;
 }
@@ -1750,7 +1802,7 @@ function showWorkspace(st){
   ITEMS = st.items; WS = st.workspace; PICKED = ITEMS.find(i => PICKED && i.id === PICKED.id) || null;
   const s = $("#w-name"); s.innerHTML = ""; st.workspaces.forEach(n => s.appendChild(new Option(n,n))); s.value = WS;
   const dn = $("#d-name"); dn.innerHTML = ""; st.workspaces.filter(n => n !== WS).forEach(n => dn.appendChild(new Option(n,n)));
-  BIN = st.bin; $("#b-bin").disabled = !BIN.count;
+  BIN = st.bin; able($("#b-bin"), BIN.count);
   $("#h-bin").textContent = BIN.count ? `In the bin: ${BIN.count} item${BIN.count > 1 ? "s" : ""}, ${(BIN.bytes/1e6).toFixed(1)} MB.` : "The bin is empty.";
   $("#s-ws").textContent = WS; $("#w-path").textContent = "Saved in "+st.path;
   drawItems();
@@ -1760,23 +1812,55 @@ function showWorkspace(st){
     l.appendChild(c); l.appendChild(el("span",null,i.meta.label)); box.appendChild(l); });
   if(!box.children.length) box.appendChild(el("p","hint","No potential registered yet."));
 }
-async function refreshWorkspace(){ showWorkspace(await getJSON("/api/state")); }
+async function refreshWorkspace(){
+  const at = WS, st = await getJSON("/api/state");
+  if(at !== WS) return;
+  if(WS && st.workspace !== WS) throw moved(st.workspace);
+  showWorkspace(st);
+}
+/* Put back an interface or a search with what it was made from, so the stages
+   above never describe other crystals. Older items do not record all of it;
+   those stages are then left empty. */
+const saved = id => ITEMS.find(i => i.id === id), held = i => i ? {id:i.id, meta:i.meta} : null;
+function putSearch(it, cand = 0){
+  const m = it ? it.meta : {}; invalidate("surf"); clean("#r-opt");
+  S.matA = held(saved(m.material_a)); S.matB = held(saved(m.material_b));
+  S.surfA = held(saved(m.surfaces_a)); S.surfB = held(saved(m.surfaces_b)); S.idxA = m.index_a||0; S.idxB = m.index_b||0;
+  drawMaterials(); drawSurface("A"); drawSurface("B");
+  S.search = held(it); S.cand = cand; if(it) drawSearch();
+  return S.matA && S.matB ? "" : " Its crystals are not recorded or were deleted, so stage 01 is empty.";
+}
+async function putInterface(it){
+  if(S.iface && S.iface.id === it.id) return "";
+  let i = it, first = it;
+  for(let n = 0; n < 100 && i && i.kind === "interface"; n++){ first = i; i = saved(i.meta.from_search) || saved(i.meta.made_from); }
+  const from = i && i.kind === "search" ? i : null, cand = first.meta.candidate_index||0; let note = "";
+  if(from && S.search && S.search.id === from.id){ invalidate("iface"); S.cand = cand; drawSearch(); } else note = putSearch(from, cand);
+  await setInterface(held(it)); return note;
+}
+async function putOwner(m){
+  const it = saved(m.interface_id);
+  if(!it) throw new Error("The interface this belongs to has been deleted, so it is not shown in stage 07. Its numbers stay in the table here.");
+  return putInterface(it);
+}
 async function useItem(i){
   $("#k-ws").textContent = "";
   const it = {id:i.id, meta:i.meta}, m = i.meta;
   const done = t => { $("#k-ws").textContent = t; remember(); };
+  const past = "Shown in stage 06. It is a record of an earlier step; the current interface is unchanged.";
+  let note;
   switch(i.kind){
     case "potential": S.pot = it; newPotential(); drawPotential(); return done("Now the current potential.");
-    case "search": invalidate("surf"); S.search = it; drawSearch(); return done("Now the current search (stage 04).");
+    case "search": return done("Now the current search (stage 04)."+putSearch(i));
     case "sweep": S.sweep = it; drawSweep(); return done("Shown in stage 03.");
-    case "interface": invalidate("iface"); await setInterface(it); return done("Now the current interface (stage 05).");
-    case "registry": drawRegistry(m); return done("Shown in stage 06.");
-    case "partition": drawPartition(m); return done("Shown in stage 06.");
-    case "gapscan": drawGap(m); return done("Shown in stage 06.");
-    case "relaxation": drawRelax(m); return done("Shown in stage 06.");
-    case "energy": drawEnergy(m); return done("Shown in stage 07.");
-    case "adhesion": drawAdhesion(m); return done("Shown in stage 07.");
-    case "compare": drawCompare(m); return done("Shown in stage 07.");
+    case "interface": note = await putInterface(i); return done("Now the current interface (stage 05)."+note);
+    case "registry": drawRegistry(m); return done(past);
+    case "partition": drawPartition(m); return done(past);
+    case "gapscan": drawGap(m); return done(past);
+    case "relaxation": drawRelax(m); return done(past);
+    case "energy": note = await putOwner(m); drawEnergy(m); return done("Shown in stage 07, with its interface in stage 05."+note);
+    case "adhesion": note = await putOwner(m); drawAdhesion(m); return done("Shown in stage 07, with its interface in stage 05."+note);
+    case "compare": note = await putOwner(m); drawCompare(m); return done("Shown in stage 07, with its interface in stage 05."+note);
     case "material": return askSide(it);
   }
 }
@@ -1788,13 +1872,15 @@ function askSide(it){
 async function restore(){
   invalidate("surf"); S.matA = S.matB = S.pot = null; clean("#r-pot","#r-opt","#w-fig"); drawMaterials();
   let o = {}; try { o = JSON.parse(localStorage.getItem("calm-slots-"+WS)) || {}; } catch(e){}
+  if(!ITEMS.length) o = {};   // a new workspace does not take over a deleted one's fields
   FIELDS.forEach((i,n) => { $(i).value = (o.fields || [])[n] ?? $(i).defaultValue; });
   SLOTS.forEach(k => { const i = ITEMS.find(x => x.id === o[k]); if(i) S[k] = {id:i.id, meta:i.meta}; });
   S.idxA = o.idxA||0; S.idxB = o.idxB||0; S.cand = o.cand||0;
   drawMaterials(); if(S.pot) drawPotential(); drawSurface("A"); drawSurface("B");
-  if(S.sweep) drawSweep(); if(S.search) drawSearch(); if(S.iface) await setInterface(S.iface);
+  if(S.sweep) drawSweep(); if(S.search) drawSearch(); mixNote();
+  if(S.iface) try { await setInterface(S.iface); } catch(e){ $("#e-build").textContent = e.message; }
   $("#k-gpu").textContent = $("#e-gpu").textContent = ""; await refreshGpu();
-  if(!S.matA && !S.matB) firstCrystals();
+  if(!S.matA && !S.matB && !S.iface && !S.search) firstCrystals();
 }
 /* A browser that has not opened this workspace before has no choices to put
    back. Start from the crystals of the latest run, or the last two loaded. */
@@ -1852,14 +1938,14 @@ $("#b-fig").addEventListener("click", e => guard(e.target, "#e-ws", async () => 
    the dot, and keeps each stage's tooltip current
    ====================================================================== */
 const STAGES = ["#home","#st-material","#st-potential","#st-surfaces","#st-search","#st-build","#st-refine","#st-energy","#st-gpu","#st-work"];
-const RUN_OVER = ["COMPLETED","FAILED","CANCELED","TIMEOUT","NOT SUBMITTED"];
+const RUN_OVER = ["COMPLETED","FAILED","CANCELED","TIMEOUT","LOST","NOT SUBMITTED"];
 /* What each stage holds now, shown when the pointer rests on its link. Read from the
    same state the stages draw from, so the panel cannot disagree with them. */
 function stageNow(){
   const drawn = i => $(i).children.length > 0, near = $("#n-near").style.display !== "none";
   const face = (s,i) => { const r = s.meta.rows[i]; return r ? "("+hkl(r.miller)+")" : "—"; };
   const mats = [S.matA, S.matB].map(m => m ? m.meta.formula : "none");
-  const refined = [["#c-gap","gap"],["#c-reg","registry"],["#c-part","strain"],["#r-relax","relaxation"]].filter(x => drawn(x[0])).map(x => x[1]);
+  const refined = [["#c-gap","gap"],["#c-reg","registry"],["#c-part","strain"],["#r-relax", $("#r-relax").dataset.ok ? "relaxation" : "relaxation, not converged"]].filter(x => drawn(x[0])).map(x => x[1]);
   const big = document.querySelector("#r-energy .big"), v = big ? parseFloat(big.textContent) : NaN;
   const unit = big && big.previousElementSibling.textContent.includes("/Å²") ? " eV/Å²" : " eV total";
   const live = RUNS.filter(r => !RUN_OVER.includes(r.state)).length, c = S.search && S.search.meta.rows;
@@ -1885,19 +1971,25 @@ function stageNow(){
   const parts = secs.map((sec,i) => [{name: i ? sec.querySelector("h2").textContent : "Top of page", n:sec},
     ...(i ? [...sec.querySelectorAll("h3")].map(h => ({name:h.firstChild.textContent.trim(), n:h.closest(".panel") || h, h}))
           : [...sec.querySelectorAll("[data-part]")].map(n => ({name:n.dataset.part, n, h:n})))]);
+  const seen = i => parts[i].map((p,j) => j).filter(j => !j || parts[i][j].n.offsetParent);   // the structure view is hidden until there is one
   const down = (i,j) => j ? parts[i][j].n.getBoundingClientRect().top - secs[i].getBoundingClientRect().top : 0;
 
-  let sec = -1, part = -1, rows = [], line, done, dot, y = 0, tick = 0;
+  let sec = -1, part = -1, rows = [], shape = "", line, done, dot, y = 0, tick = 0;
   /* A clicked link stays marked until the page is scrolled away from where it
      led: a short last part can never reach the reading line by itself. */
   let pick = null;
   const unpick = () => { pick = null; };
   addEventListener("wheel", unpick, {passive:true}); addEventListener("touchmove", unpick, {passive:true});
 
+  const goal = (i,j) => Math.max(0, Math.min(root.scrollHeight - innerHeight, secs[i].offsetTop + (j ? down(i,j) - 16 : 0) - 52));
   function reading(){
     if(pick){
       if(pick.rest){ if(Math.abs(scrollY - pick.y) > 3) pick = null; }
-      else { pick.still = Math.abs(scrollY - pick.y) < 1 ? pick.still + 1 : 0; pick.y = scrollY; pick.rest = pick.still > 20; }
+      else {
+        pick.still = Math.abs(scrollY - pick.y) < 1 ? pick.still + 1 : 0; pick.y = scrollY;
+        // stopped: it is there, or a key or the scroll bar took the page elsewhere
+        if(pick.still > 20) Math.abs(scrollY - goal(pick.i, pick.j)) < 5 ? pick.rest = true : pick = null;
+      }
     }
     if(pick) return [pick.i, pick.j];
     // The reading line sits a third of the way down, and slides to the bottom
@@ -1909,36 +2001,52 @@ function stageNow(){
     // section opens on its title; the delay shrinks to nothing at its end.
     const r = secs[i].getBoundingClientRect(), lag = innerHeight*.35 - 52;
     let j = 0;
-    parts[i].forEach((p,k) => { if(k && p.n.offsetParent){ const d = down(i,k); if(at - r.top >= d + lag*(1 - d/r.height)) j = k; } });
+    seen(i).forEach(k => { const d = down(i,k); if(k && at - r.top >= d + lag*(1 - d/r.height)) j = k; });
     return [i, j];
   }
   function fill(i){
     here.textContent = ""; line = el("i"); done = el("i","done"); dot = el("i","at"); here.append(line, done, dot);
-    rows = parts[i].map((p,j) => { const a = el("a","",p.name); a.href = STAGES[i];
+    rows = []; seen(i).forEach(j => { const a = el("a","",parts[i][j].name); a.href = STAGES[i];
       a.addEventListener("click", ev => { if(ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); go(i, j); });
-      here.appendChild(a); return a; });
+      here.appendChild(a); rows[j] = a; });
+  }
+  /* Scroll the panel's own list just enough to show a link. */
+  function show(a){ const r = a.getBoundingClientRect(), b = box.getBoundingClientRect();
+    if(r.top < b.top) box.scrollTop -= b.top - r.top + 8; else if(r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom + 8; }
+  /* When the width changes, by the window or by hiding the panel, the text above
+     reflows. Keep the part being read where it was. */
+  let hold = null;
+  function keep(){
+    const w = secs[1].offsetWidth;
+    if(hold && hold.w !== w && scrollY > 0){
+      const d = hold.n.getBoundingClientRect().top - hold.top;
+      if(Math.abs(d) > 1){ scrollTo({top:scrollY + d, behavior:"instant"}); if(pick) pick.y = scrollY; }
+    }
   }
   function mark(all, k){ all.forEach((a,n) => n === k ? a.setAttribute("aria-current","location") : a.removeAttribute("aria-current")); }
   function frame(){
-    if(panel.offsetParent !== null || panel.offsetWidth){
-      const [i,j] = reading(), fresh = i !== sec;
-      if(fresh){
-        const held = here.contains(document.activeElement);
-        sec = i; part = -1; fill(i); mark(links, i);
-        if(held) links[i].focus({preventScroll:true});
-        // keep the current stage in sight when the list itself has to scroll
-        const a = links[i].getBoundingClientRect(), b = box.getBoundingClientRect();
-        if(a.top < b.top || a.bottom > b.bottom) box.scrollTop += a.top - b.top - b.height/2;
-      }
-      if(j !== part){ part = j; mark(rows, j); }
-      const goal = rows[part].offsetTop, last = rows[rows.length-1].offsetTop;
-      y = fresh || reduce.matches || Math.abs(goal - y) < .3 ? goal : y + (goal - y)*.14;
-      line.style.height = last + "px"; done.style.height = y + "px"; dot.style.transform = `translateY(${y}px)`;
-      const span = root.scrollHeight - innerHeight, text = (span > 0 ? Math.round(100*Math.min(1, Math.max(0, scrollY/span))) : 100) + "%";
-      if(pct.textContent !== text) pct.textContent = text;
-      if(tick++ % 12 === 0) stageNow().forEach(([now], n) => { const t = (n ? "Stage 0"+n+": " : "") + now; if(links[n].title !== t) links[n].title = t; });
+    requestAnimationFrame(frame);   // first, so one bad frame cannot stop the panel
+    keep();
+    const [i,j] = reading(), n = parts[i][j].n;
+    hold = {n, top:n.getBoundingClientRect().top, w:secs[1].offsetWidth};
+    if(!panel.offsetWidth) return;
+    const now = i + ":" + seen(i), fresh = i !== sec;
+    if(now !== shape){
+      const held = here.contains(document.activeElement);
+      shape = now; sec = i; part = -1; fill(i); mark(links, i);
+      if(held) links[i].focus({preventScroll:true});
     }
-    requestAnimationFrame(frame);
+    if(j !== part){
+      part = j; mark(rows, j); show(rows[j]);
+      // in a short window both may not fit: a new stage matters more than its first part
+      if(fresh) show(links[i]);
+    }
+    const goalY = rows[part].offsetTop, last = rows[rows.length-1].offsetTop;
+    y = fresh || reduce.matches || Math.abs(goalY - y) < .3 ? goalY : y + (goalY - y)*.14;
+    line.style.height = last + "px"; done.style.height = y + "px"; dot.style.transform = `translateY(${y}px)`;
+    const span = root.scrollHeight - innerHeight, text = (span > 0 ? Math.round(100*Math.min(1, Math.max(0, scrollY/span))) : 100) + "%";
+    if(pct.textContent !== text) pct.textContent = text;
+    if(tick++ % 12 === 0) stageNow().forEach(([what], k) => { const t = (k ? "Stage 0"+k+": " : "") + what; if(links[k].title !== t) links[k].title = t; });
   }
   requestAnimationFrame(frame);
 
@@ -1955,6 +2063,11 @@ function stageNow(){
   btn.addEventListener("click", toggle); $("#side-hide").addEventListener("click", toggle);
   $("#side-shade").addEventListener("click", () => drawer(false, true));
   document.addEventListener("keydown", ev => { if(ev.key === "Escape" && root.classList.contains("side-open")) drawer(false, true); });
+  panel.addEventListener("keydown", ev => {   // the open drawer keeps Tab inside
+    if(ev.key !== "Tab" || !root.classList.contains("side-open")) return;
+    const all = [...panel.querySelectorAll("a,button")], end = ev.shiftKey ? all[0] : all[all.length-1];
+    if(document.activeElement === end){ ev.preventDefault(); all[ev.shiftKey ? all.length-1 : 0].focus(); }
+  });
   document.addEventListener("focusin", ev => { if(root.classList.contains("side-open") && !panel.contains(ev.target) && ev.target !== btn) drawer(false); });
   wide.addEventListener("change", () => { root.classList.remove("side-open"); sync(); });
   function go(i, j = 0){
@@ -1962,7 +2075,7 @@ function stageNow(){
     const p = parts[i][j], h = p.h || secs[i].querySelector("h1,h2"); h.tabIndex = -1; h.focus({preventScroll:true});
     // offsetTop, not the drawn position: a stage still fading in is drawn 16 px low
     pick = {i, j, y:scrollY, still:0, rest:false};
-    scrollTo({top: Math.max(0, secs[i].offsetTop + (j ? down(i,j) - 16 : 0) - 52), behavior: reduce.matches ? "auto" : "smooth"});
+    scrollTo({top: goal(i,j), behavior: reduce.matches ? "auto" : "smooth"});
   }
   [...links, ...document.querySelectorAll(".can a")].forEach(a => a.addEventListener("click", ev => {
     if(ev.metaKey || ev.ctrlKey || ev.shiftKey) return;
@@ -1979,9 +2092,19 @@ const io = new IntersectionObserver(es => es.forEach(e => {
 document.querySelectorAll(".rv").forEach(n => io.observe(n));
 
 /* log tray */
-$("#tray-bar").addEventListener("click", () => $("#tray").classList.toggle("open"));
-$("#tray-bar").setAttribute("role","button"); $("#tray-bar").tabIndex = 0; $("#tray-bar").setAttribute("aria-label","Job log");
-$("#tray-bar").addEventListener("keydown", ev => { if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); $("#tray").classList.toggle("open"); } });
+/* Firefox leaves a control that is partly in view where it is, even under the header. */
+document.addEventListener("focusin", ev => requestAnimationFrame(() => { const a = ev.target;
+  if(a !== document.activeElement || !a.closest(".shell") || !a.matches(":focus-visible")) return;
+  const r = a.getBoundingClientRect(); if(r.top < 56 && r.height < innerHeight - 160) scrollBy({top:r.top - 64, behavior:"instant"}); }));
+(function tray(){
+  const tray = $("#tray"), bar = $("#tray-bar"), fit = () => document.documentElement.style.setProperty("--tray", (tray.classList.contains("open") ? tray.offsetHeight : 34)+"px");
+  const set = open => { tray.classList.toggle("open", open); bar.setAttribute("aria-expanded", String(open)); fit(); };
+  bar.setAttribute("role","button"); bar.tabIndex = 0; bar.setAttribute("aria-controls","tray-log"); set(false);
+  bar.addEventListener("click", () => set(!tray.classList.contains("open")));
+  bar.addEventListener("keydown", ev => { if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); set(!tray.classList.contains("open")); } });
+  document.addEventListener("keydown", ev => { if(ev.key === "Escape" && tray.classList.contains("open") && !document.documentElement.classList.contains("side-open")){ set(false); if(tray.contains(document.activeElement)) bar.focus(); } });
+  new ResizeObserver(fit).observe(tray);
+})();
 document.querySelectorAll(".err").forEach(n => n.setAttribute("role","alert"));
 
 
@@ -1993,12 +2116,16 @@ document.querySelectorAll(".err").forEach(n => n.setAttribute("role","alert"));
    again in place. Either way it rests on the locked cell.
    ====================================================================== */
 const [playHome, paintHome] = (function home(){
-  const cv = $("#home-c"), ctx = cv.getContext("2d"), pic = $("#home-pic"), veil = $("#veil"), root = document.documentElement;
+  const root = document.documentElement, uncover = () => root.classList.remove("intro");
+  try { return picture(); }
+  catch(e){ console.error(e); uncover(); return [() => {}, () => {}]; }   // the page works without its picture
+  function picture(){
+  const cv = $("#home-c"), ctx = cv.getContext("2d"), pic = $("#home-pic"), veil = $("#veil");
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   /* timeline, ms */
   const T_TRAVEL = 2150, T_LOCK = 2300, T_CELL = 2620, T_END = 3300, T_HOLD = 3500, T_SHRINK = 1000;
   const ROWS = 4, PERIOD0 = 232, A_A0 = 58, A_B0 = 46.4;   /* 4*58 === 5*46.4 === 232: the beat */
-  let W = 0, H = 0, K = 1, PAL = null, t0 = 0, now = 0, loop = 0;
+  let W = 0, H = 0, K = 1, D = 0, PAL = null, t0 = 0, now = 0, loop = 0;
   let intro = root.classList.contains("intro"), full = intro ? 1 : 0;   /* 1 fills the window, 0 is in place */
   const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
   const easeOut = t => 1 - Math.pow(1-t, 3);
@@ -2082,8 +2209,8 @@ const [playHome, paintHome] = (function home(){
     const vw = root.clientWidth, vh = innerHeight,
           rest = Math.min(1, pic.clientHeight/290, Math.max(0.58, pic.clientWidth/980)),
           open = Math.max(rest, Math.min(2.1, vh*0.6/246, vw/430)), k = rest + (open - rest)*full;
-    if(w === W && h === H && k === K) return;
-    W = w; H = h; cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr);
+    if(w === W && h === H && k === K && dpr === D) return;
+    D = dpr; W = w; H = h; cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr);
     ctx.setTransform(dpr,0,0,dpr,0,0);
     K = k;
     redraw();
@@ -2104,31 +2231,44 @@ const [playHome, paintHome] = (function home(){
   }
   function opening(){
     if(!intro) return;
+    try { step(); } catch(e){ console.error(e); done(); }
+  }
+  function step(){
     const t = performance.now() - t0, q = clamp01((t - shrinkAt)/shrink);
     now = shrink < T_SHRINK ? T_END : Math.min(T_END, t);
     if(q >= 1) return done();
     full = 1 - easeIO(q); veil.style.opacity = 1 - clamp01((q - .55)/.45);
     place(); paint(now); requestAnimationFrame(opening);
   }
+  /* The click or key that skips does nothing else, nor does the second click of a double click. */
   function skip(ev){
-    if(ev.type === "keydown" && ["Shift","Control","Alt","Meta"].includes(ev.key)) return;
+    if(ev.type === "keydown"){
+      if(ev.metaKey || ev.ctrlKey || ev.altKey || ["Shift","Control","Alt","Meta"].includes(ev.key) || /^F\d+$/.test(ev.key)) return;
+      ev.preventDefault();
+    }
+    if(ev.type === "pointerdown"){
+      const eat = c => { if(c.detail > 1){ c.preventDefault(); c.stopPropagation(); } };
+      addEventListener("click", eat, true); setTimeout(() => removeEventListener("click", eat, true), 700);
+    }
     if(shrink < T_SHRINK || !t0 || performance.now() - t0 > T_HOLD) return;
     shrinkAt = performance.now() - t0; shrink = 280;
   }
   const ways = ["pointerdown","keydown","wheel","touchmove"];
   function done(){
-    intro = false; full = 0; now = T_END; ways.forEach(w => removeEventListener(w, skip));
-    root.classList.remove("intro"); cv.removeAttribute("style"); W = 0; size();
+    clearTimeout(window.introGuard); intro = false; full = 0; now = T_END; ways.forEach(w => removeEventListener(w, skip));
+    uncover(); cv.removeAttribute("style"); W = 0; size();
   }
   function start(){ if(document.hidden) return; document.removeEventListener("visibilitychange", start);
+    if(intro) window.introGuard = setTimeout(uncover, 9000);
     t0 = performance.now(); intro ? opening() : frame(); }   /* a tab opened behind others waits to be seen */
 
-  clearTimeout(window.introGuard);
-  if(intro){ ways.forEach(w => addEventListener(w, skip, {passive:true})); place(); }
-  new ResizeObserver(() => { if(!intro) size(); }).observe(cv); size();
+  if(intro){ ways.forEach(w => addEventListener(w, skip, {passive:w !== "keydown"})); place(); }
+  clearTimeout(window.introGuard);   // start() sets it again, once the tab is seen
+  new ResizeObserver(() => { if(!intro) size(); }).observe(cv); onDensity(size); size();
   addEventListener("pagehide", () => { try { sessionStorage.setItem("calm-y", String(Math.round(scrollY))); } catch(e){} });
   document.addEventListener("visibilitychange", start); start();
   return [play, redraw];
+  }
 })();
 
 /* ---------------------------------------------------------------- theme */
@@ -2149,8 +2289,9 @@ $("#theme-btn").addEventListener("click", () => {
 osDark.addEventListener("change", applyTheme);
 applyTheme();
 
+setTimeout(() => { if(!S.env && !$("#e-home").textContent) $("#e-home").textContent = "Still waiting for the console to answer. Check the tunnel."; }, 10000);
 loadStatus().then(refreshWorkspace).then(restore)
-  .catch(e => { $("#e-mat").textContent = "Could not load the console: " + e.message; });
+  .catch(e => { $("#e-home").textContent = $("#e-mat").textContent = "Could not load the console: " + e.message; });
 </script>
 </body>
 </html>

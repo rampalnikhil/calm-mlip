@@ -251,12 +251,13 @@ Stage 02 lists the worker environments and model files it finds:
 - Model files: the files in `$CALM_CHECKPOINT_ROOT` or
   `$CALM_SITE_ROOT/checkpoints`, and those in `calm-gui/models/`.
 
-The folders are read when the console starts.
+The folders are read each time the page loads, so reload it after adding one.
 
 The list *Checked model, CPU* fills in every field for a model that passed
 CALM's worker checks on the CPU. It shows a model only when the environment and
 the file have the names in `cpu_ready()` in `server.py`: environments called
-`calm-worker-<family>` and the published file names. With other names, choose
+`calm-worker-<family>` (`calm-worker-<family>-rocm` for PET and NequIP) and the
+published file names. With other names, choose
 the family, the worker environment and the model file by hand.
 
 PET, Nequix, UMA and GRACE run on the CPU only.
@@ -436,8 +437,8 @@ If `calm-gui` was moved out of the CALM repository, set `CALM_CHECKOUT`.
 installed in before starting, or set `CALM_PYTHON=/path/to/env/bin/python`.
 
 **A model environment or model file is not listed in stage 02.** See Potentials
-and models for where the console looks. The folders are read at start, so
-restart after changing them.
+and models for where the console looks. The folders are read when the page
+loads, so reload it after changing them.
 
 **"no answer after 60 s."** The server did not write its link within a minute,
 usually because importing CALM from a slow filesystem took longer. Read the
@@ -523,9 +524,11 @@ In a Python started with the environment `run.sh` sets:
 
 ```python
 import server
+server.STORE.open("rehearsal")      # a workspace that holds the two crystals
 run = server.prepare_run(body, potential, "name")
 ```
 
-`body` holds the fields the page sends for a GPU run and `potential` is a CPU
-potential. Then run `./gpu_job.sh <console dir> <run dir>`. The page itself
-only prepares GPU runs.
+Do this while no console is using the same projects folder. `body` holds the
+fields the page sends for a GPU run and `potential` is a CPU potential. Then
+run `./gpu_job.sh <console dir> <run dir>`. The page itself only prepares GPU
+runs.

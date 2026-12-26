@@ -67,6 +67,9 @@ unset PMG_MAPI_KEY
 # cost 412.8 s against 15.5 s here, and every worker spawn pays it again.
 CACHE_ROOT="${CALM_GUI_CACHE:-/tmp/$(id -un)-calm-gui}"
 mkdir -p "$CACHE_ROOT/tmp" 2>/dev/null || true
+if [ -z "${CALM_GUI_CACHE:-}" ] && { [ -L "$CACHE_ROOT" ] || [ ! -O "$CACHE_ROOT" ]; }; then
+  echo "error: $CACHE_ROOT belongs to someone else. Set CALM_GUI_CACHE to a folder of your own." >&2; exit 1
+fi
 export XDG_CACHE_HOME="$CACHE_ROOT/cache"
 export TMPDIR="$CACHE_ROOT/tmp"
 export MPLCONFIGDIR="$CACHE_ROOT/mpl"

@@ -266,6 +266,8 @@ class Job:
         self.status = "running"
         self.result: dict | None = None
         self.error: str | None = None
+        self.raised: Exception | None = None
+        self.over = threading.Event()
         self.started = time.time()
         self.finished: float | None = None
         self._log = io.StringIO()
@@ -291,6 +293,9 @@ class Job:
 
 JOBS: dict[str, Job] = {}
 JOBS_LOCK = threading.Lock()
+# Held while a request is matched to the open workspace and entered as a job, and
+# while the workspace changes, so no job can be saved in a workspace it was not sent to.
+OPEN_LOCK = threading.RLock()
 
 
 _CURRENT = threading.local()
@@ -340,12 +345,14 @@ def start_job(name: str, fn) -> Job:
             job.result = fn()
             job.status = "done"
         except Exception as exc:
+            job.raised = exc
             job.status = "failed"
             job.error = f"{type(exc).__name__}: {exc}"[:4000]
             with job._lock:
                 job._log.write("\n" + traceback.format_exc())
         finally:
             job.finished = time.time()
+            job.over.set()
 
     threading.Thread(target=run, daemon=True, name=job.id).start()
     return job
@@ -653,6 +660,13 @@ def discover_environment() -> dict:
 # ---------------------------------------------------------------------------
 # Actions. Each returns a JSON-safe dict and is wrapped in a job.
 # ---------------------------------------------------------------------------
+def text_format(text: str) -> str:
+    """Tell a pasted CIF, XYZ and POSCAR apart."""
+    if re.search(r"^\s*_cell_length_a\b", text, re.M | re.I):
+        return "cif"
+    return "xyz" if re.fullmatch(r"\s*[0-9]+\s*", text.lstrip("\ufeff").splitlines()[0]) and "Lattice=" in text else "vasp"
+
+
 def act_material(body: dict) -> dict:
     c = need_calm()
     if not isinstance(body.get("label") or "", str):
@@ -664,13 +678,15 @@ def act_material(body: dict) -> dict:
         label = body.get("label") or f"{name} (tutorial)"
     elif source == "text":
         text = body.get("text", "")
-        fmt = body.get("format") or None
         if not text.strip():
             raise ValueError("Paste a structure first")
+        fmt = body.get("format") or text_format(text)
+        if fmt == "xyz":
+            fmt = "extxyz"    # the plain reader drops the Lattice that makes a crystal of it
         from ase.io import read as ase_read  # type: ignore
 
         buf = io.StringIO(text)
-        atoms = ase_read(buf, format=fmt) if fmt else ase_read(buf, format="vasp")
+        atoms = ase_read(buf, format=fmt)
         label = body.get("label") or "pasted structure"
     elif source == "mp":
         ident = str(body.get("mp_id", ""))
@@ -777,6 +793,10 @@ def act_search(body: dict) -> dict:
     result = c.search_interfaces(sa, sb, settings=search_settings(c, body))
     meta = search_meta(result, (as_list(attr(sa, "miller")), as_list(attr(sb, "miller"))),
                        time.perf_counter() - t0)
+    # what it came from, so the page can put the whole chain back
+    meta.update({k: body[k] for k in ("surfaces_a", "surfaces_b")},
+                **{f"material_{s}": STORE.get(body[f"surfaces_{s}"])["meta"].get("material_id") for s in "ab"},
+                **{f"index_{s}": int(body.get(f"index_{s}", 0)) for s in "ab"})
     ident = STORE.put("search", result, meta,
                       scope=scope_of_pair(body["surfaces_a"], body["surfaces_b"]))
     return {"id": ident, "meta": meta}
@@ -785,8 +805,10 @@ def act_search(body: dict) -> dict:
 def act_build(body: dict) -> dict:
     c = need_calm()
     result = STORE.obj(body["search_id"])
-    index = int(body.get("index", 0))
-    cand = list(getattr(result, "candidates", []))[index]
+    index, cands = int(body.get("index", 0)), list(getattr(result, "candidates", []))
+    if not 0 <= index < len(cands):
+        raise ValueError(f"That search has no candidate {index}")
+    cand = cands[index]
     settings = c.BuildSettings(
         strain_partition=body.get("strain_partition", "both"),
         alpha=float(body.get("alpha", 0.5)),
@@ -940,10 +962,10 @@ def act_relax(body: dict) -> dict:
     )
     t0 = time.perf_counter()
     res = c.relax_interface(iface, potential=pot, settings=settings)
-    return store_relaxation(res, settings, time.perf_counter() - t0, body["potential_id"])
+    return store_relaxation(res, settings, time.perf_counter() - t0, body["potential_id"], body["interface_id"])
 
 
-def store_relaxation(res, settings, elapsed: float, potential_id: str) -> dict:
+def store_relaxation(res, settings, elapsed: float, potential_id: str, made_from: str) -> dict:
     relaxed = attr(res, "interface", "terminal_interface")
     # Field names read off RelaxationResult rather than guessed: the energy
     # lives on .retained, not on the result itself.
@@ -965,7 +987,7 @@ def store_relaxation(res, settings, elapsed: float, potential_id: str) -> dict:
     payload["id"] = STORE.put("relaxation", res, {"label": "relaxation", **payload}, scope=scope)
     if relaxed is not None:
         meta = interface_meta(relaxed, "relaxed" if payload["converged"] else "partly relaxed")
-        meta["relaxation_id"] = payload["id"]
+        meta.update(relaxation_id=payload["id"], made_from=made_from)
         payload["relaxed_interface_id"] = STORE.put("interface", relaxed, meta, scope=scope)
         payload["relaxed_meta"] = meta
     return payload
@@ -1097,7 +1119,7 @@ def act_own_energies(body: dict) -> dict:
 # Materials Project. The key comes from MP_API_KEY when the console starts. It
 # is sent to this one address, never stored, and never shown.
 MP_URL = "https://api.materialsproject.org/materials/summary/"
-MP_ID = re.compile(r"mp-(?:\d+|[a-z]+)")   # mp-149; the site now answers with letters, mp-aaaaaaft
+MP_ID = re.compile(r"mp-(?:[0-9]{1,12}|[a-z]{1,16})")   # mp-149; the site now answers with letters, mp-aaaaaaft
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -1212,14 +1234,15 @@ def to_bin(path: Path, name: str) -> Path:
 
 def act_delete_workspace(body: dict) -> dict:
     name = str(body.get("name", ""))
-    if name not in STORE.workspaces():
-        raise ValueError("No such workspace")
-    if name == STORE.name:
-        raise RuntimeError("That workspace is open. Open another one first.")
-    for info in (PROJECTS / name / "flux").glob("*/run.json"):
-        if read_json(info).get("state") not in FLUX_ENDED | {"NOT SUBMITTED"}:
-            raise RuntimeError("A GPU run in it may still be going. Open it, let the run end or cancel it, then try again.")
-    where = to_bin(PROJECTS / name, name)
+    with OPEN_LOCK:
+        if name not in STORE.workspaces():
+            raise ValueError("No such workspace")
+        if name == STORE.name:
+            raise RuntimeError("That workspace is open. Open another one first.")
+        for info in (PROJECTS / name / "flux").glob("*/run.json"):
+            if read_json(info).get("state") not in FLUX_ENDED | {"NOT SUBMITTED"}:
+                raise RuntimeError("A GPU run in it may still be going. Open it, let the run end or cancel it, then try again.")
+        where = to_bin(PROJECTS / name, name)
     return {"moved_to": str(where), "state": workspace_state()}
 
 
@@ -1451,6 +1474,8 @@ def act_sweep_pick(body: dict) -> dict:
     if found is None:
         raise ValueError(f"No completed search for {pair[0]} on {pair[1]}")
     meta = search_meta(found, pair, None)
+    made = (STORE.get(body["sweep_id"]).get("recipe") or {}).get("body", {})
+    meta.update({k: made.get(k) for k in ("material_a", "material_b")})
     ident = STORE.put("search", found, meta, scope=STORE.scope(body["sweep_id"]))
     return {"id": ident, "meta": meta}
 
@@ -1489,8 +1514,8 @@ def scope_of_pair(a: str, b: str) -> str:
     return scopes.pop() if len(scopes) == 1 else "geometry"
 
 
-def store_interface(iface, label: str, scope: str) -> dict:
-    meta = interface_meta(iface, label)
+def store_interface(iface, label: str, scope: str, made_from: str) -> dict:
+    meta = {**interface_meta(iface, label), "made_from": made_from}
     return {"id": STORE.put("interface", iface, meta, scope=scope), "meta": meta}
 
 
@@ -1523,7 +1548,7 @@ def act_registry(body: dict) -> dict:
     }
     payload["id"] = STORE.put("registry", res, dict(payload), scope=scope)
     if res.best_interface is not None:
-        payload["interface"] = store_interface(res.best_interface, "best registry", scope)
+        payload["interface"] = store_interface(res.best_interface, "best registry", scope, body["interface_id"])
     return payload
 
 
@@ -1552,7 +1577,7 @@ def act_partition(body: dict) -> dict:
     payload["id"] = STORE.put("partition", res, dict(payload), scope=scope)
     if best is not None and res.best_interface is not None:
         payload["interface"] = store_interface(
-            res.best_interface, f"alpha {best.alpha:g}", scope)
+            res.best_interface, f"alpha {best.alpha:g}", scope, body["interface_id"])
     return payload
 
 
@@ -1638,9 +1663,9 @@ def act_gapscan(body: dict) -> dict:
         payload["note"] = "Every gap ended unconverged or with atoms too close"
         return payload
     built, res, spent = kept[best["gap"]]
-    payload["interface"] = store_interface(built, f"gap {best['gap']:g}", scope)
+    payload["interface"] = store_interface(built, f"gap {best['gap']:g}", scope, body["interface_id"])
     if res is not None:
-        done = store_relaxation(res, settings, spent, body["potential_id"])
+        done = store_relaxation(res, settings, spent, body["potential_id"], payload["interface"]["id"])
         payload["relaxed_interface_id"] = done.get("relaxed_interface_id")
         payload["relaxed_meta"] = done.get("relaxed_meta")
     return payload
@@ -1732,19 +1757,21 @@ def act_check_manifests(body: dict) -> dict:
 
 
 def act_workspace(body: dict) -> dict:
-    with JOBS_LOCK:
-        busy = [j.name for j in JOBS.values() if j.status == "running" and j.name != "workspace"]
-    if busy:
-        raise RuntimeError(f"Wait for the running job first: {', '.join(busy)}")
     if not isinstance(body.get("name"), str):
         raise ValueError("Give the workspace a name")
-    STORE.open(body["name"].strip())
-    return workspace_state()
+    with OPEN_LOCK:
+        with JOBS_LOCK:
+            busy = [j.name for j in JOBS.values() if j.status == "running" and j.name != "workspace"]
+        if busy:
+            raise RuntimeError(f"Wait for the running job first: {', '.join(busy)}")
+        STORE.open(body["name"].strip())
+        return workspace_state()
 
 
 def workspace_state() -> dict:
-    return {"workspace": STORE.name, "workspaces": STORE.workspaces(), "bin": bin_contents(),
-            "path": str(STORE.dir), "items": STORE.listing()}
+    with STORE._lock:   # name and items from the same workspace
+        here = {"workspace": STORE.name, "path": str(STORE.dir), "items": STORE.listing()}
+    return {**here, "workspaces": STORE.workspaces(), "bin": bin_contents()}
 
 
 REBUILD = {
@@ -2292,9 +2319,13 @@ def gpu_runs() -> list[dict]:
 
 
 def gpu_state() -> dict:
-    state = {"presets": [{k: p.get(k) for k in ("key", "name", "gpu_tested")} for p in gpu_presets()],
+    while True:     # the name and the runs must come from the same workspace
+        name, runs = STORE.name, gpu_runs()
+        if name == STORE.name:
+            break
+    state = {"workspace": name, "presets": [{k: p.get(k) for k in ("key", "name", "gpu_tested")} for p in gpu_presets()],
              "builds": gpu_builds(), "queue": GPU_QUEUE, "cap": GPU_NODE_CAP, "nodes": None, "problem": None,
-             "runs": [{**r, "name": right_name(str(r.get("name", "")))} for r in gpu_runs()]}
+             "runs": [{**r, "name": right_name(str(r.get("name", "")))} for r in runs]}
     try:
         state["nodes"] = queue_nodes()
     except Exception as exc:
@@ -2442,7 +2473,10 @@ class Handler(BaseHTTPRequestHandler):
             return {}
         if not 0 < length <= MAX_BODY:
             raise ValueError("That request is too large")
-        body = json.loads(self.rfile.read(length).decode("utf-8"))
+        try:
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+        except RecursionError:
+            raise ValueError("That request is nested too deeply") from None
         if not isinstance(body, dict):
             raise ValueError("The request must be a JSON object")
         return body
@@ -2534,13 +2568,17 @@ class Handler(BaseHTTPRequestHandler):
             if fn is None:
                 return self._send(404, {"error": f"no action {name!r}"})
             page = body.pop("_ws", None)
-            if page is not None and page != STORE.name:
-                raise ValueError(f"This page is on workspace {str(page)[:48]!r} but the console is now on "
-                                 f"{STORE.name!r}, changed from another tab. Reload the page.")
-            if body.pop("_sync", False):
-                same_worker(body)
-                return self._send(200, {"result": fn(body)})
-            job = start_job(name, lambda: (same_worker(body), fn(body))[1])
+            wait = body.pop("_sync", False)
+            with OPEN_LOCK:
+                if page is not None and page != STORE.name:
+                    raise ValueError(f"This page is on workspace {str(page)[:48]!r} but the console is now on "
+                                     f"{STORE.name!r}, changed from another tab. Reload the page.")
+                job = start_job(name, lambda: (same_worker(body), fn(body))[1])
+            if wait:
+                job.over.wait()
+                if job.raised is not None:
+                    raise job.raised
+                return self._send(200, {"result": job.result})
             return self._send(202, {"job": job.id})
         except ValueError as exc:   # a request this console cannot use, said plainly
             return self._send(400, {"error": f"{type(exc).__name__}: {exc}"[:2000]})
